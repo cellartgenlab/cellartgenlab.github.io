@@ -10099,3 +10099,40 @@ button {
         font-size: 10px;
     }
 }
+/* FIX MOBILE PHARMA SUBMENU */
+.mobile-menu .mobile-nav-dropdown {
+    width: 100%;
+}
+
+.mobile-menu .mobile-nav-dropdown summary {
+    display: block;
+    padding: 15px 18px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #123f70;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+.mobile-menu .mobile-submenu {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    background: #f7f9fc;
+    padding: 8px 0;
+}
+
+.mobile-menu .mobile-submenu a {
+    display: block;
+    width: 100%;
+    padding: 12px 25px;
+    text-decoration: none;
+    color: #123f70;
+    font-size: 15px;
+    line-height: 1.5;
+    border-bottom: 1px solid #e5eaf0;
+    box-sizing: border-box;
+}
+
+.mobile-menu .mobile-submenu a:hover {
+    background: #eaf2fb;
+}
