@@ -10123,3 +10123,11 @@ button {
 .mobile-menu .mobile-submenu a:hover {
     background: #eaf2fb;
 }
+/* MOBILE MENU DISPLAY FIX */
+.mobile-menu.active {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    transform: translateY(0) !important;
+    pointer-events: auto !important;
+}
