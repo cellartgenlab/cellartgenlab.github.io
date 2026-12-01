@@ -1050,12 +1050,22 @@
 
   </footer>
 
-
 <script>
 fetch('/header.html')
 .then(response => response.text())
 .then(data => {
     document.getElementById('header-placeholder').innerHTML = data;
+
+    const menuBtn = document.getElementById('menuBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+
+    if (menuBtn && mobileMenu) {
+        menuBtn.addEventListener('click', function () {
+            const isOpen = mobileMenu.classList.toggle('active');
+            menuBtn.classList.toggle('active', isOpen);
+            menuBtn.setAttribute('aria-expanded', isOpen);
+        });
+    }
 });
 </script>
   <script src="js/script.js"></script>
