@@ -271,6 +271,11 @@ function renderDash() {
     h += '<div class="stbar" onclick="F.status=\'' + s + '\';go(\'list\')"><span>' + badge(s) + '</span><span><b>' + st[s][0] + '</b> &nbsp; <span class="muted">' + money(st[s][1]) + '</span></span></div>';
   });
   h += '</div>';
+  var cat = {}; (LISTS.category || []).forEach(function (c) { cat[c] = [0, 0]; }); cat['Not Selected Yet'] = [0, 0];
+  L.forEach(function (p) { var k = p.category || 'Not Selected Yet'; if (!cat[k]) cat[k] = [0, 0]; cat[k][0]++; cat[k][1] += n(p.sale); });
+  h += '<h2>Category-wise Sale</h2><div class="card tbl"><table><tr><th>Category</th><th>POs</th><th>Sale Value</th></tr>';
+  Object.keys(cat).forEach(function (k) { if (k === 'Not Selected Yet' && !cat[k][0]) return; h += '<tr><td>' + esc(k) + '</td><td>' + cat[k][0] + '</td><td>' + money(cat[k][1]) + '</td></tr>'; });
+  h += '</table></div>';
   if (USER.role !== 'MR') {
     var mr = {};
     L.forEach(function (p) {
@@ -309,7 +314,7 @@ function drawList() {
   var L = byMonth(POS).filter(function (p) {
     if (F.status !== 'ALL' && (p.status || 'Order Received') !== F.status) return false;
     if (F.mr !== 'ALL' && (p.mr || '(No MR)') !== F.mr) return false;
-    if (q && (p.brand + ' ' + p.party + ' ' + p.mfr + ' ' + p.comp).toUpperCase().indexOf(q) === -1) return false;
+    if (q && (p.brand + ' ' + p.party + ' ' + p.mfr + ' ' + p.comp + ' ' + (p.category || '')).toUpperCase().indexOf(q) === -1) return false;
     return true;
   }).sort(function (a, b) { return (b.date || '').localeCompare(a.date || '') || b.row - a.row; });
   var tot = 0; L.forEach(function (p) { tot += n(p.sale); });
@@ -319,7 +324,7 @@ function drawList() {
   $('plist').innerHTML = show.map(function (p) {
     return '<div class="card po" onclick="openPO(' + p.row + ')"><div class="main"><div class="t">' + esc(p.brand) +
       (isLocked(p) ? '<span class="lockic">🔒</span>' : '') + repeatTag(p.brand) + '</div><div class="s">' + esc(p.party || '—') + '</div><div class="s">' +
-      esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + '</div>' + badge(p.status) + '</div><div><div class="amt">' + money(p.sale) +
+      esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + (p.category ? ' • ' + esc(p.category) : '') + '</div>' + badge(p.status) + '</div><div><div class="amt">' + money(p.sale) +
       '</div><div class="dt">' + dmy(p.date) + '</div><div class="dt">' + cnt(p.qty) + ' × ' + n(p.rate) + '</div></div></div>';
   }).join('') + (L.length > 200 ? '<div class="muted center">Showing first 200. Use search or filters to find more.</div>' : '') +
     (L.length === 0 ? '<div class="muted center" style="margin-top:30px">No PO found</div>' : '');
@@ -338,7 +343,7 @@ function openPO(row) {
   h += '<div class="card det grid2">' +
     f('S.N', esc(p.sn)) + f('Date', dmy(p.date)) + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
     f('Party Mobile', p.mobile ? mobLinks(p.mobile) : '') + f('Entry By', esc(p.entryBy)) +
-    f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
+    f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
     f('Qty', cnt(p.qty)) + f('Sale Rate', n(p.rate)) + f('Advance', p.adv === '' ? '' : money(p.adv)) + f('Balance', money(n(p.sale) - n(p.adv))) +
     f('Cylinder Charges', p.cyl === '' ? '' : money(p.cyl)) + f('Inventory Charges', p.inv === '' ? '' : money(p.inv)) +
     (prof ? f('Purchase Rate', p.pur === '' ? '<span style="color:#d96600">RATE PENDING</span>' : n(p.pur)) + f('Total Cost', p.cost === '' ? '' : money(p.cost)) +
@@ -352,6 +357,10 @@ function openPO(row) {
     opts.map(function (s) { return '<option' + ((p.status || 'Order Received') === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') +
     '</select><div style="height:10px"></div><button class="btn o" onclick="changeStatus(' + p.row + ')">Save Status</button>' +
     '<div class="muted" style="margin-top:8px">Once the status moves beyond "Order Received", the PO is locked.' + (admin ? ' Admin can unlock it by setting the status back to "Order Received".' : '') + '</div></div>';
+  if (!p.category && isLocked(p) && (USER.perm.edit || USER.perm.status || admin)) {
+    h += '<div class="card"><label style="margin-top:0">Select Category (one time only)</label>' + sel('c_cat', LISTS.category || [], '', true) +
+      '<div style="height:10px"></div><button class="btn g" onclick="saveCategory(' + p.row + ')">💾 Save Category</button></div>';
+  }
   if (prof && isLocked(p) && (p.pur === '' || p.pcyl === '' || p.pinv === '')) {
     h += '<div class="card"><label style="margin-top:0">Enter Purchase Details (one time only, if blank)</label><div class="grid2">' +
       (p.pur === '' ? '<div><label>Purchase Rate</label><input id="p_pur" type="number" step="any"></div>' : '') +
@@ -382,6 +391,13 @@ function savePurchase(row) {
   api('setPurchase', row, a, b, c).then(function (np) { replacePO(np); busy(false); toast('Purchase details saved ✔'); openPO(row); })
     .catch(function (e) { busy(false); toast(e.message, 4000); });
 }
+function saveCategory(row) {
+  var c = val('c_cat'); if (!c) { toast('Please select a category'); return; }
+  if (!confirm('Category "' + c + '" will be saved and locked. Continue?')) return;
+  busy(true);
+  api('setCategory', row, c).then(function (np) { replacePO(np); busy(false); toast('Category saved ✔'); openPO(row); })
+    .catch(function (e) { busy(false); toast(e.message, 4000); });
+}
 function replacePO(np) { for (var i = 0; i < POS.length; i++) if (POS[i].row === np.row) { POS[i] = np; return; } POS.push(np); }
 
 /* ---------- form ---------- */
@@ -402,6 +418,7 @@ function openForm(row) {
     '<label>MR Name</label>' + (USER.role !== 'MR' ? sel('f_mr', LISTS.mr, p.mr, true) : '<input id="f_mr" value="' + esc(USER.mr) + '" disabled>') +
     '<label>Brand Name *</label><input id="f_brand" list="dl_brand" value="' + v('brand') + '" placeholder="Type to search existing brands or enter a new one" oninput="brandCheck(' + (row ? 1 : 0) + ')" autocomplete="off">' +
     '<div id="brandinfo"></div>' +
+    '<label>Category *</label>' + sel('f_cat', LISTS.category || [], p.category, true) +
     '<label>Marketed By (Party) ' + addBtn('party', 'Party') + '</label><input id="f_party" list="dl_party" value="' + v('party') + '" placeholder="Type to search" onchange="fillMobile()">' +
     '<label>Party Mobile No. *</label><input id="f_mobile" type="tel" inputmode="tel" value="' + v('mobile') + '" placeholder="10-digit mobile number">' +
     '<label>Manufacturer ' + addBtn('mfr', 'Manufacturer') + '</label><input id="f_mfr" list="dl_mfr" value="' + v('mfr') + '" placeholder="Type to search">' +
@@ -439,6 +456,7 @@ function fillFromBrand() {
   var map = { f_party: b.party, f_mobile: b.mobile, f_mfr: b.mfr, f_comp: b.comp, f_packing: b.packing, f_mrp: b.mrp, f_qty: b.qty, f_rate: b.rate, f_cyl: b.cyl, f_inv: b.inv };
   Object.keys(map).forEach(function (id) { if ($(id) && map[id] !== '' && map[id] != null) $(id).value = map[id]; });
   if ($('f_foil') && b.foil) $('f_foil').value = b.foil;
+  if ($('f_cat') && b.category) $('f_cat').value = b.category;
   if ($('f_mr') && !$('f_mr').disabled && b.mr) $('f_mr').value = b.mr;
   if ($('f_remark') && !$('f_remark').value) $('f_remark').value = 'Repeat order (last PO ' + dmy(b.date) + ')';
   calc(); toast('Details filled from last PO. Please check qty and rate.', 3500);
@@ -467,17 +485,18 @@ function savePO(row) {
     row: row || null, date: val('f_date'), mr: val('f_mr'), party: val('f_party'), mfr: val('f_mfr'), brand: val('f_brand'),
     comp: val('f_comp'), foil: val('f_foil'), packing: val('f_packing'), mrp: val('f_mrp'), qty: val('f_qty'), rate: val('f_rate'),
     adv: val('f_adv'), cyl: val('f_cyl'), inv: val('f_inv'), pur: val('f_pur'), pcyl: val('f_pcyl'), pinv: val('f_pinv'),
-    artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile')
+    artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile'), category: val('f_cat')
   };
   if (!row && !po.mobile) { toast('Party mobile number is required'); return; }
   if (po.mobile && po.mobile.replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
   if (!po.brand) { toast('Please enter the brand name'); return; }
+  if (!row && !po.category) { toast('Please select a Category'); return; }
   if (!po.qty || !po.rate) { toast('Please enter Qty and Sale Rate'); return; }
   busy(true);
   api('savePO', po).then(function (np) {
     busy(false);
     if (np.mobile && np.party) PMOB[np.party.toUpperCase()] = np.mobile;
-    if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, count: (ob ? ob.count : 0) + 1 }; }
+    if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, category: np.category, count: (ob ? ob.count : 0) + 1 }; }
     replacePO(np);
     if (!USER.perm.list) { toast('PO saved ✔ (' + np.brand + ')', 3500); openForm(); return; } toast('PO saved ✔'); openPO(np.row);
   })
@@ -489,7 +508,7 @@ function addItem(type, label) {
   api('addListItem', type, name).then(function (l) {
     LISTS = l; busy(false); toast(label + ' added to list');
     var map = { party: 'f_party', mfr: 'f_mfr', packing: 'f_packing' };
-    var keep = {}; ['f_date','f_mr','f_party','f_mfr','f_brand','f_comp','f_foil','f_packing','f_mrp','f_qty','f_rate','f_adv','f_cyl','f_inv','f_pur','f_pcyl','f_pinv','f_art','f_remark'].forEach(function (id) { if ($(id)) keep[id] = $(id).value; });
+    var keep = {}; ['f_date','f_mr','f_cat','f_party','f_mfr','f_brand','f_comp','f_foil','f_packing','f_mrp','f_qty','f_rate','f_adv','f_cyl','f_inv','f_pur','f_pcyl','f_pinv','f_art','f_remark'].forEach(function (id) { if ($(id)) keep[id] = $(id).value; });
     var dls = { party: 'dl_party', mfr: 'dl_mfr', packing: 'dl_packing' };
     if (dls[type]) $(dls[type]).innerHTML = l[type].map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
     if (map[type]) $(map[type]).value = name.trim();
