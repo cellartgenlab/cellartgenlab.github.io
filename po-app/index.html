@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited</div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 17-12-2026 (v8)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -338,6 +338,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 17-12-2026 (v8)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -393,7 +394,7 @@ function openPO(row) {
     f('S.N', esc(p.sn)) + f('Date', dmy(p.date)) + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
     f('Party Mobile', p.mobile ? mobLinks(p.mobile) : '') + f('Entry By', esc(p.entryBy)) +
     f('Party Email', esc(p.email)) + f('Client Email', p.clientMail ? '✅ Sent ' + esc(p.clientMail.split(' → ')[0]) : (p.email ? 'Not sent' : '')) +
-    f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
+    f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Carton / Label', esc(p.carton)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
     f(blankV(p.fqty) ? 'Qty' : 'Ordered Qty', cnt(p.qty)) + f('Sale Rate', n(p.rate)) +
     (blankV(p.fqty) ? '' : f('Final Qty (Challan)', '<b>' + cnt(p.fqty) + '</b>') + f('Final Cyl. / Inv. Charges', money(p.fcyl) + ' / ' + money(p.finv)) +
       f('Ordered Value', money(n(p.qty) * n(p.rate) + n(p.cyl) + n(p.inv))) + f('Final Sale Value', '<b>' + money(p.sale) + '</b>')) + f('Advance', p.adv === '' ? '' : money(p.adv)) + f('Balance', money(n(p.sale) - n(p.adv))) +
@@ -543,6 +544,7 @@ function openForm(row) {
     '<label>Composition</label><textarea id="f_comp">' + v('comp') + '</textarea>' +
     '<div class="grid2"><div><label>Foil Type</label>' + sel('f_foil', LISTS.foil, p.foil, true) + '</div>' +
     '<div><label>Packing ' + addBtn('packing', 'Packing') + '</label><input id="f_packing" list="dl_packing" value="' + v('packing') + '"></div></div>' +
+    '<label>Carton / Label Quality ' + addBtn('carton', 'Carton/Label') + '</label>' + sel('f_carton', LISTS.carton || [], p.carton, true) +
     '<div class="grid2"><div><label>MRP</label><input id="f_mrp" type="number" step="any" value="' + v('mrp') + '"></div>' +
     '<div><label>Qty *</label><input id="f_qty" type="number" step="any" value="' + v('qty') + '" oninput="calc()"></div>' +
     '<div><label>Sale Rate *</label><input id="f_rate" type="number" step="any" value="' + v('rate') + '" oninput="calc()"></div>' +
@@ -576,6 +578,7 @@ function fillFromBrand() {
   Object.keys(map).forEach(function (id) { if ($(id) && map[id] !== '' && map[id] != null) $(id).value = map[id]; });
   if ($('f_foil') && b.foil) $('f_foil').value = b.foil;
   if ($('f_cat') && b.category) $('f_cat').value = b.category;
+  if ($('f_carton') && b.carton) $('f_carton').value = b.carton;
   if ($('f_email') && !$('f_email').value && PEMAIL[String(b.party || '').toUpperCase()]) $('f_email').value = PEMAIL[String(b.party).toUpperCase()];
   if ($('f_mr') && !$('f_mr').disabled && b.mr) $('f_mr').value = b.mr;
   if ($('f_remark') && !$('f_remark').value) $('f_remark').value = 'Repeat order (last PO ' + dmy(b.date) + ')';
@@ -606,7 +609,7 @@ function savePO(row) {
     row: row || null, date: val('f_date'), mr: val('f_mr'), party: val('f_party'), mfr: val('f_mfr'), brand: val('f_brand'),
     comp: val('f_comp'), foil: val('f_foil'), packing: val('f_packing'), mrp: val('f_mrp'), qty: val('f_qty'), rate: val('f_rate'),
     adv: val('f_adv'), cyl: val('f_cyl'), inv: val('f_inv'), pur: val('f_pur'), pcyl: val('f_pcyl'), pinv: val('f_pinv'),
-    artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile'), category: val('f_cat'), email: val('f_email')
+    artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile'), category: val('f_cat'), email: val('f_email'), carton: val('f_carton')
   };
   if (!row && !po.mobile) { toast('Party mobile number is required'); return; }
   if (po.mobile && po.mobile.replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
@@ -619,7 +622,7 @@ function savePO(row) {
     busy(false); FORM_SNAP = ''; NAV_REPLACE = true;
     if (np.mobile && np.party) PMOB[np.party.toUpperCase()] = np.mobile;
     if (np.email && np.party) PEMAIL[np.party.toUpperCase()] = np.email;
-    if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, category: np.category, count: (ob ? ob.count : 0) + 1 }; }
+    if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, category: np.category, carton: np.carton, count: (ob ? ob.count : 0) + 1 }; }
     replacePO(np);
     var mn = np.mailNote ? ' • ' + np.mailNote : '';
     if (!USER.perm.list) { toast('PO saved ✔ (' + np.brand + ')' + mn, 4500); openForm(); return; } toast('PO saved ✔' + mn, 4500); openPO(np.row);
@@ -636,6 +639,7 @@ function addItem(type, label) {
     var dls = { party: 'dl_party', mfr: 'dl_mfr', packing: 'dl_packing' };
     if (dls[type]) $(dls[type]).innerHTML = l[type].map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
     if (map[type]) $(map[type]).value = name.trim();
+    if (type === 'carton' && $('f_carton')) { $('f_carton').outerHTML = sel('f_carton', l.carton || [], name.trim(), true); }
   }).catch(function (e) { busy(false); toast(e.message, 4000); });
 }
 
