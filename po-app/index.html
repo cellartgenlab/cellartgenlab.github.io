@@ -126,7 +126,7 @@
 <div id="loading">Loading…</div>
 
 <script>
-var TOKEN = null, USER = null, LISTS = null, POS = [], VIEW = 'dash', PMOB = {}, BRANDS = {};
+var TOKEN = null, USER = null, LISTS = null, POS = [], VIEW = 'dash', PMOB = {}, PEMAIL = {}, MFRMAIL = {}, BRANDS = {};
 var F = { month: 'ALL', status: 'ALL', mr: 'ALL', q: '' };
 var STATUS_COLORS = {
   'Order Received': ['#e3f0ff', '#163a66'], 'PO Placed to Mfr - Design Pending': ['#ffd500', '#3b3200'], 'PO Placed to Mfr - Design Approved': ['#ff9f40', '#fff'],
@@ -214,7 +214,7 @@ function doLogout(silent) {
 function start() {
   busy(true);
   Promise.all([api('getInit'), api('getPOs')]).then(function (r) {
-    USER = r[0].user; LISTS = r[0].lists; PMOB = r[0].partyMobile || {}; BRANDS = r[0].brands || {}; POS = r[1];
+    USER = r[0].user; LISTS = r[0].lists; PMOB = r[0].partyMobile || {}; PEMAIL = r[0].partyEmail || {}; MFRMAIL = r[0].mfrEmail || {}; BRANDS = r[0].brands || {}; POS = r[1];
     $('hdr').classList.remove('hide'); $('nav').classList.remove('hide');
     $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
     var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, pl: P.profit };
@@ -343,6 +343,7 @@ function openPO(row) {
   h += '<div class="card det grid2">' +
     f('S.N', esc(p.sn)) + f('Date', dmy(p.date)) + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
     f('Party Mobile', p.mobile ? mobLinks(p.mobile) : '') + f('Entry By', esc(p.entryBy)) +
+    f('Party Email', esc(p.email)) + f('Client Email', p.clientMail ? '✅ Sent ' + esc(p.clientMail.split(' → ')[0]) : (p.email ? 'Not sent' : '')) +
     f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
     f(blankV(p.fqty) ? 'Qty' : 'Ordered Qty', cnt(p.qty)) + f('Sale Rate', n(p.rate)) +
     (blankV(p.fqty) ? '' : f('Final Qty (Challan)', '<b>' + cnt(p.fqty) + '</b>') + f('Final Cyl. / Inv. Charges', money(p.fcyl) + ' / ' + money(p.finv)) +
@@ -369,6 +370,15 @@ function openPO(row) {
       (p.pcyl === '' ? '<div><label>Purchase Cylinder Cost</label><input id="p_pcyl" type="number" step="any"></div>' : '') +
       (p.pinv === '' ? '<div><label>Purchase Inventory Cost</label><input id="p_pinv" type="number" step="any"></div>' : '') +
       '</div><div style="height:10px"></div><button class="btn g" onclick="savePurchase(' + p.row + ')">💾 Save Purchase Details</button></div>';
+  }
+  if (USER.perm.admin || USER.perm.status || USER.perm.edit) {
+    var me = MFRMAIL[String(p.mfr || '').toUpperCase()];
+    h += '<div class="card"><label style="margin-top:0">📧 Email PO to Manufacturer</label>' +
+      (p.mfrMail ? '<div class="muted">✅ Sent: ' + esc(p.mfrMail) + '</div>' : '') +
+      (!p.mfr ? '<div class="muted">Manufacturer is not filled in this PO.</div>' :
+        !me ? '<div class="muted" style="color:#d96600">Email of ' + esc(p.mfr) + ' is not saved. Add it in the Lists sheet, column I (same row as the manufacturer name).</div>' :
+        (p.mfrMail && !USER.perm.admin ? '' : '<div class="muted">To: ' + esc(me) + '</div><div style="height:10px"></div><button class="btn o" onclick="mailMfr(' + p.row + ')">' + (p.mfrMail ? 'Send Again' : 'Send PO to Manufacturer') + '</button>')) +
+      '</div>';
   }
   if (!isLocked(p) && USER.perm.edit) h += '<button class="btn" onclick="openForm(' + p.row + ')">✏️ Edit PO</button><div style="height:10px"></div>';
   if (USER.perm.list) h += '<button class="btn ghost" onclick="go(\'list\')">← Back to PO List</button>';
@@ -432,6 +442,13 @@ function saveCategory(row) {
   api('setCategory', row, c).then(function (np) { replacePO(np); busy(false); toast('Category saved ✔'); openPO(row); })
     .catch(function (e) { busy(false); toast(e.message, 4000); });
 }
+function mailMfr(row) {
+  var p = findPO(row);
+  if (!confirm('Send this PO (' + p.brand + ') to ' + p.mfr + ' by email?')) return;
+  busy(true);
+  api('sendMfrMail', row).then(function (np) { replacePO(np); busy(false); toast('PO emailed to manufacturer ✔', 3500); openPO(row); })
+    .catch(function (e) { busy(false); toast(e.message, 5000); });
+}
 function replacePO(np) { for (var i = 0; i < POS.length; i++) if (POS[i].row === np.row) { POS[i] = np; return; } POS.push(np); }
 
 /* ---------- form ---------- */
@@ -455,6 +472,7 @@ function openForm(row) {
     '<label>Category *</label>' + sel('f_cat', LISTS.category || [], p.category, true) +
     '<label>Marketed By (Party) ' + addBtn('party', 'Party') + '</label><input id="f_party" list="dl_party" value="' + v('party') + '" placeholder="Type to search" onchange="fillMobile()">' +
     '<label>Party Mobile No. *</label><input id="f_mobile" type="tel" inputmode="tel" value="' + v('mobile') + '" placeholder="10-digit mobile number">' +
+    '<label>Party Email ID <span class="muted" style="font-weight:400">(order confirmation is emailed once)</span></label><input id="f_email" type="email" inputmode="email" value="' + v('email') + '" placeholder="client@example.com">' +
     '<label>Manufacturer ' + addBtn('mfr', 'Manufacturer') + '</label><input id="f_mfr" list="dl_mfr" value="' + v('mfr') + '" placeholder="Type to search">' +
     '<label>Composition</label><textarea id="f_comp">' + v('comp') + '</textarea>' +
     '<div class="grid2"><div><label>Foil Type</label>' + sel('f_foil', LISTS.foil, p.foil, true) + '</div>' +
@@ -491,6 +509,7 @@ function fillFromBrand() {
   Object.keys(map).forEach(function (id) { if ($(id) && map[id] !== '' && map[id] != null) $(id).value = map[id]; });
   if ($('f_foil') && b.foil) $('f_foil').value = b.foil;
   if ($('f_cat') && b.category) $('f_cat').value = b.category;
+  if ($('f_email') && !$('f_email').value && PEMAIL[String(b.party || '').toUpperCase()]) $('f_email').value = PEMAIL[String(b.party).toUpperCase()];
   if ($('f_mr') && !$('f_mr').disabled && b.mr) $('f_mr').value = b.mr;
   if ($('f_remark') && !$('f_remark').value) $('f_remark').value = 'Repeat order (last PO ' + dmy(b.date) + ')';
   calc(); toast('Details filled from last PO. Please check qty and rate.', 3500);
@@ -498,6 +517,7 @@ function fillFromBrand() {
 function fillMobile() {
   var pty = val('f_party').toUpperCase(), m = $('f_mobile');
   if (m && !m.value && PMOB[pty]) { m.value = PMOB[pty]; toast('Party mobile number filled from previous PO'); }
+  var em = $('f_email'); if (em && !em.value && PEMAIL[pty]) em.value = PEMAIL[pty];
 }
 function mobLinks(m) {
   var d = String(m).replace(/[^0-9]/g, '');
@@ -519,20 +539,23 @@ function savePO(row) {
     row: row || null, date: val('f_date'), mr: val('f_mr'), party: val('f_party'), mfr: val('f_mfr'), brand: val('f_brand'),
     comp: val('f_comp'), foil: val('f_foil'), packing: val('f_packing'), mrp: val('f_mrp'), qty: val('f_qty'), rate: val('f_rate'),
     adv: val('f_adv'), cyl: val('f_cyl'), inv: val('f_inv'), pur: val('f_pur'), pcyl: val('f_pcyl'), pinv: val('f_pinv'),
-    artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile'), category: val('f_cat')
+    artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile'), category: val('f_cat'), email: val('f_email')
   };
   if (!row && !po.mobile) { toast('Party mobile number is required'); return; }
   if (po.mobile && po.mobile.replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
   if (!po.brand) { toast('Please enter the brand name'); return; }
   if (!row && !po.category) { toast('Please select a Category'); return; }
+  if (po.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(po.email.split(',')[0].trim())) { toast('Please enter a valid email ID'); return; }
   if (!po.qty || !po.rate) { toast('Please enter Qty and Sale Rate'); return; }
   busy(true);
   api('savePO', po).then(function (np) {
     busy(false);
     if (np.mobile && np.party) PMOB[np.party.toUpperCase()] = np.mobile;
+    if (np.email && np.party) PEMAIL[np.party.toUpperCase()] = np.email;
     if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, category: np.category, count: (ob ? ob.count : 0) + 1 }; }
     replacePO(np);
-    if (!USER.perm.list) { toast('PO saved ✔ (' + np.brand + ')', 3500); openForm(); return; } toast('PO saved ✔'); openPO(np.row);
+    var mn = np.mailNote ? ' • ' + np.mailNote : '';
+    if (!USER.perm.list) { toast('PO saved ✔ (' + np.brand + ')' + mn, 4500); openForm(); return; } toast('PO saved ✔' + mn, 4500); openPO(np.row);
   })
     .catch(function (e) { busy(false); toast(e.message, 5000); });
 }
