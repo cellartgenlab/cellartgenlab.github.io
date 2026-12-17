@@ -374,10 +374,9 @@ function openPO(row) {
   if (USER.perm.admin || USER.perm.status || USER.perm.edit) {
     var me = MFRMAIL[String(p.mfr || '').toUpperCase()];
     h += '<div class="card"><label style="margin-top:0">📧 Email PO to Manufacturer</label>' +
-      (p.mfrMail ? '<div class="muted">✅ Sent: ' + esc(p.mfrMail) + '</div>' : '') +
-      (!p.mfr ? '<div class="muted">Manufacturer is not filled in this PO.</div>' :
+      (p.mfrMail ? '<div class="muted">✅ Sent: ' + esc(p.mfrMail) + '</div>' : !p.mfr ? '<div class="muted">Manufacturer is not filled in this PO.</div>' :
         !me ? '<div class="muted" style="color:#d96600">Email of ' + esc(p.mfr) + ' is not saved. Add it in the Lists sheet, column I (same row as the manufacturer name).</div>' :
-        (p.mfrMail && !USER.perm.admin ? '' : '<div class="muted">To: ' + esc(me) + '</div><div style="height:10px"></div><button class="btn o" onclick="mailMfr(' + p.row + ')">' + (p.mfrMail ? 'Send Again' : 'Send PO to Manufacturer') + '</button>')) +
+        ('<div class="muted">To: ' + esc(me) + '</div><div style="height:10px"></div><button class="btn o" onclick="mailMfr(' + p.row + ')">Send PO to Manufacturer</button>')) +
       '</div>';
   }
   if (!isLocked(p) && USER.perm.edit) h += '<button class="btn" onclick="openForm(' + p.row + ')">✏️ Edit PO</button><div style="height:10px"></div>';
@@ -443,10 +442,25 @@ function saveCategory(row) {
     .catch(function (e) { busy(false); toast(e.message, 4000); });
 }
 function mailMfr(row) {
-  var p = findPO(row);
-  if (!confirm('Send this PO (' + p.brand + ') to ' + p.mfr + ' by email?')) return;
-  busy(true);
-  api('sendMfrMail', row).then(function (np) { replacePO(np); busy(false); toast('PO emailed to manufacturer ✔', 3500); openPO(row); })
+  var p = findPO(row), me = MFRMAIL[String(p.mfr || '').toUpperCase()] || '';
+  var willMove = !p.status || p.status === 'Order Received';
+  var d = document.createElement('div'); d.id = 'finbox';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0">' +
+    '<div style="font-size:17px;font-weight:700;color:#1b3a5a">📧 Send PO to Manufacturer?</div>' +
+    '<div class="det" style="margin-top:12px">' +
+    '<div><div class="k">Manufacturer</div><div class="v" style="font-size:18px;font-weight:700;color:#0a64aa">' + esc(p.mfr) + '</div></div>' +
+    '<div style="margin-top:8px"><div class="k">Email</div><div class="v">' + esc(me) + '</div></div>' +
+    '<div style="margin-top:8px"><div class="k">Brand / Qty</div><div class="v">' + esc(p.brand) + ' • ' + cnt(blankV(p.fqty) ? p.qty : p.fqty) + '</div></div></div>' +
+    (willMove ? '<div class="sale" style="background:#fff4e0;color:#8a4b00;margin-top:12px">After sending, the status will change to <b>PO Placed to Mfr - Design Pending</b> and the PO will be locked.</div>' : '') +
+    '<div class="muted" style="margin-top:8px">The PO can be emailed only once.</div>' +
+    '<div style="height:12px"></div><button class="btn g" onclick="mailMfrGo(' + row + ')">✔ Yes, Send PO</button>' +
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button></div>';
+  document.body.appendChild(d);
+}
+function mailMfrGo(row) {
+  closeFinal(); busy(true);
+  api('sendMfrMail', row).then(function (np) { replacePO(np); busy(false); toast('PO emailed to manufacturer ✔ Status: ' + np.status, 4000); openPO(row); })
     .catch(function (e) { busy(false); toast(e.message, 5000); });
 }
 function replacePO(np) { for (var i = 0; i < POS.length; i++) if (POS[i].row === np.row) { POS[i] = np; return; } POS.push(np); }
