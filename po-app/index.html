@@ -219,19 +219,67 @@ function start() {
     $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
     var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, pl: P.profit };
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('hide', !allow[b.dataset.v]); });
-    busy(false); go(home());
+    busy(false); navInit(); go(home());
   }).catch(function (e) { busy(false); if (e.message.indexOf('SESSION') === -1) showLogin(e.message); });
 }
 function refresh() { busy(true); return api('getPOs').then(function (r) { POS = r; busy(false); go(VIEW); }).catch(function (e) { busy(false); toast(e.message); }); }
 
 /* ---------- nav ---------- */
+/* ---------- back button / history ---------- */
+var NAV_SKIP = false, NAV_REPLACE = false, NAV_READY = false;
+function navPush(st) {
+  if (NAV_SKIP || !NAV_READY) return;
+  try {
+  var cur = history.state || {};
+  if (NAV_REPLACE || (cur.v === st.v && (cur.row || 0) === (st.row || 0))) { NAV_REPLACE = false; history.replaceState(st, ''); return; }
+  history.pushState(st, '');
+  } catch (e) {}
+}
+function navInit() {
+  NAV_READY = false;
+  try { history.replaceState({ root: 1 }, ''); history.pushState({ v: home() }, ''); NAV_READY = true; } catch (e) {}
+}
+function showState(st) {
+  NAV_SKIP = true;
+  try {
+    if (st.v === 'detail' && findPO(st.row)) openPO(st.row);
+    else if (st.v === 'form') openForm(st.row || undefined);
+    else go(st.v || home());
+  } finally { NAV_SKIP = false; }
+}
+window.addEventListener('popstate', function (e) {
+  if (!USER) return;
+  var st = e.state || { root: 1 };
+  if ($('finbox')) { closeFinal(); history.pushState(CUR_STATE, ''); return; }   // close popup first
+  if (VIEW === 'form' && formDirty() && !confirm('Leave this page without saving the PO?')) { history.pushState(CUR_STATE, ''); return; }
+  if (st.root) {
+    history.pushState(CUR_STATE.v ? CUR_STATE : { v: home() }, '');
+    exitPopup(); return;
+  }
+  showState(st);
+});
+function exitPopup() {
+  var d = document.createElement('div'); d.id = 'finbox';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML = '<div class="card" style="width:100%;max-width:360px;margin:0;text-align:center">' +
+    '<div style="font-size:17px;font-weight:700;color:#1b3a5a">Exit the app?</div>' +
+    '<div class="muted" style="margin-top:6px">Do you want to close CELLARTGEN Master Data?</div>' +
+    '<div class="grid2" style="margin-top:14px"><button class="btn ghost" onclick="closeFinal()">No</button>' +
+    '<button class="btn" onclick="closeFinal();NAV_READY=false;history.go(-2)">Yes, Exit</button></div></div>';
+  document.body.appendChild(d);
+}
+var CUR_STATE = {}, FORM_SNAP = '';
+function formSnap() { return Array.prototype.map.call(document.querySelectorAll('#app input, #app textarea, #app select'), function (e) { return e.value; }).join('|'); }
+function formDirty() { return FORM_SNAP !== '' && formSnap() !== FORM_SNAP; }
+
 function home() { var P = USER.perm; return P.dash ? 'dash' : P.list ? 'list' : P.newpo ? 'form' : 'none'; }
 function go(v) {
   var P = USER ? USER.perm : {};
   if ((v === 'dash' && !P.dash) || (v === 'list' && !P.list) || (v === 'pl' && !P.profit) || (v === 'form' && !P.newpo)) v = home();
   if (v === 'form') { openForm(); return; }
   if (v === 'none') { $('app').innerHTML = '<div class="card center muted">You do not have access to any section yet. Please contact the Admin.</div>'; return; }
-  VIEW = v; window.scrollTo(0, 0);
+  VIEW = v; window.scrollTo(0, 0); FORM_SNAP = '';
+  CUR_STATE = { v: v }; navPush(CUR_STATE);
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
   if (v === 'dash') renderDash(); else if (v === 'list') renderList(); else if (v === 'pl') renderPL();
 }
@@ -335,7 +383,8 @@ function repeatTag(brand) { var b = BRANDS[String(brand || '').toUpperCase()]; r
 function findPO(row) { for (var i = 0; i < POS.length; i++) if (POS[i].row === row) return POS[i]; return null; }
 function openPO(row) {
   var p = findPO(row); if (!p) return;
-  VIEW = 'detail'; window.scrollTo(0, 0); $('title').textContent = 'PO Detail';
+  VIEW = 'detail'; window.scrollTo(0, 0); $('title').textContent = 'PO Detail'; FORM_SNAP = '';
+  CUR_STATE = { v: 'detail', row: row }; navPush(CUR_STATE);
   var admin = USER.perm.admin, prof = USER.perm.profit;
   function f(k, v) { return '<div><div class="k">' + k + '</div><div class="v">' + (v === '' || v == null ? '—' : v) + '</div></div>'; }
   var h = '<div class="card"><div class="row"><div style="flex:1"><div class="t" style="font-size:18px;font-weight:700">' + esc(p.brand) +
@@ -371,12 +420,14 @@ function openPO(row) {
       (p.pinv === '' ? '<div><label>Purchase Inventory Cost</label><input id="p_pinv" type="number" step="any"></div>' : '') +
       '</div><div style="height:10px"></div><button class="btn g" onclick="savePurchase(' + p.row + ')">💾 Save Purchase Details</button></div>';
   }
-  if (USER.perm.admin || USER.perm.status || USER.perm.edit) {
+  var canSend = (USER.perm.admin || USER.perm.status || USER.perm.edit) && (!p.status || p.status === 'Order Received') && (!p.mfrMail || USER.perm.admin);
+  if (p.mfrMail || canSend) {
     var me = MFRMAIL[String(p.mfr || '').toUpperCase()];
     h += '<div class="card"><label style="margin-top:0">📧 Email PO to Manufacturer</label>' +
-      (p.mfrMail ? '<div class="muted">✅ Sent: ' + esc(p.mfrMail) + '</div>' : !p.mfr ? '<div class="muted">Manufacturer is not filled in this PO.</div>' :
+      (p.mfrMail ? '<div class="muted">✅ Sent: ' + esc(p.mfrMail) + '</div>' : '') +
+      (!canSend ? '' : !p.mfr ? '<div class="muted">Manufacturer is not filled in this PO.</div>' :
         !me ? '<div class="muted" style="color:#d96600">Email of ' + esc(p.mfr) + ' is not saved. Add it in the Lists sheet, column I (same row as the manufacturer name).</div>' :
-        ('<div class="muted">To: ' + esc(me) + '</div><div style="height:10px"></div><button class="btn o" onclick="mailMfr(' + p.row + ')">Send PO to Manufacturer</button>')) +
+        ('<div class="muted">To: ' + esc(me) + '</div><div style="height:10px"></div><button class="btn o" onclick="mailMfr(' + p.row + ')">' + (p.mfrMail ? 'Send PO Again' : 'Send PO to Manufacturer') + '</button>')) +
       '</div>';
   }
   if (!isLocked(p) && USER.perm.edit) h += '<button class="btn" onclick="openForm(' + p.row + ')">✏️ Edit PO</button><div style="height:10px"></div>';
@@ -474,6 +525,7 @@ function openForm(row) {
   var p = row ? findPO(row) : null;
   if (p && isLocked(p)) { toast('This PO is locked'); return; }
   VIEW = 'form'; window.scrollTo(0, 0); $('title').textContent = p ? 'Edit PO' : 'New PO';
+  CUR_STATE = { v: 'form', row: row || 0 }; navPush(CUR_STATE);
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === 'form'); });
   p = p || { date: today(), mr: USER.role === 'MR' ? USER.mr : '' };
   var admin = USER.perm.profit;
@@ -507,6 +559,7 @@ function openForm(row) {
     '<button class="btn g" onclick="savePO(' + (row || 0) + ')">💾 Save PO</button><div style="height:10px"></div>' +
     (!USER.perm.list ? '<button class="btn ghost" onclick="openForm()">Clear Form</button>' : '<button class="btn ghost" onclick="' + (row ? 'openPO(' + row + ')' : 'go(\'list\')') + '">Cancel</button>');
   $('app').innerHTML = h; calc(); if (row) brandCheck(1);
+  FORM_SNAP = formSnap();
 }
 function brandCheck(isEdit) {
   var b = BRANDS[val('f_brand').toUpperCase()], box = $('brandinfo');
@@ -563,7 +616,7 @@ function savePO(row) {
   if (!po.qty || !po.rate) { toast('Please enter Qty and Sale Rate'); return; }
   busy(true);
   api('savePO', po).then(function (np) {
-    busy(false);
+    busy(false); FORM_SNAP = ''; NAV_REPLACE = true;
     if (np.mobile && np.party) PMOB[np.party.toUpperCase()] = np.mobile;
     if (np.email && np.party) PEMAIL[np.party.toUpperCase()] = np.email;
     if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, category: np.category, count: (ob ? ob.count : 0) + 1 }; }
