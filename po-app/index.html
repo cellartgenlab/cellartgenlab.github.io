@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 18-12-2026 (v9)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 18-12-2026 (v10)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -338,7 +338,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 18-12-2026 (v9)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 18-12-2026 (v10)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -413,6 +413,14 @@ function openPO(row) {
   if (!p.category && isLocked(p) && (USER.perm.edit || USER.perm.status || admin)) {
     h += '<div class="card"><label style="margin-top:0">Select Category (one time only)</label>' + sel('c_cat', LISTS.category || [], '', true) +
       '<div style="height:10px"></div><button class="btn g" onclick="saveCategory(' + p.row + ')">💾 Save Category</button></div>';
+  }
+  if (isLocked(p) && (!p.email || !p.mobile) && (USER.perm.edit || USER.perm.status || admin)) {
+    var pe = PEMAIL[String(p.party || '').toUpperCase()] || '', pm = PMOB[String(p.party || '').toUpperCase()] || '';
+    h += '<div class="card"><label style="margin-top:0">Enter Party Contact (one time only, if blank)</label>' +
+      (!p.mobile ? '<label>Party Mobile No.</label><input id="c_mob" type="tel" inputmode="tel" value="' + esc(pm) + '" placeholder="10-digit mobile number">' : '') +
+      (!p.email ? '<label>Party Email ID</label><input id="c_email" type="email" inputmode="email" value="' + esc(pe) + '" placeholder="client@example.com">' : '') +
+      '<div class="muted" style="margin-top:6px">No email is sent when you save these details.</div>' +
+      '<div style="height:10px"></div><button class="btn g" onclick="saveContact(' + p.row + ')">💾 Save Contact Details</button></div>';
   }
   if (prof && isLocked(p) && (p.pur === '' || p.pcyl === '' || p.pinv === '')) {
     h += '<div class="card"><label style="margin-top:0">Enter Purchase Details (one time only, if blank)</label><div class="grid2">' +
@@ -504,6 +512,19 @@ function saveFinal(row, s) {
   var q = val('fin_q'), c = val('fin_c'), i = val('fin_i');
   if (!q || n(q) <= 0) { toast('Please enter the Final Qty'); return; }
   doStatus(row, s, { qty: q, cyl: c, inv: i }, !!($('st_mail') && $('st_mail').checked));
+}
+function saveContact(row) {
+  var m = $('c_mob') ? $('c_mob').value.trim() : '', e = $('c_email') ? $('c_email').value.trim() : '';
+  if (!m && !e) { toast('Please enter the mobile number or email ID'); return; }
+  if (m && m.replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
+  if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.split(',')[0].trim())) { toast('Please enter a valid email ID'); return; }
+  if (!confirm('Once saved, these details cannot be changed. Continue?')) return;
+  busy(true);
+  api('setContact', row, m, e).then(function (np) {
+    replacePO(np); busy(false);
+    if (np.party) { if (np.mobile) PMOB[np.party.toUpperCase()] = np.mobile; if (np.email) PEMAIL[np.party.toUpperCase()] = np.email; }
+    toast('Contact details saved ✔'); openPO(row);
+  }).catch(function (err) { busy(false); toast(err.message, 4000); });
 }
 function savePurchase(row) {
   var g = function (id) { return $(id) ? $(id).value.trim() : ''; };
