@@ -130,7 +130,7 @@ var TOKEN = null, USER = null, LISTS = null, POS = [], VIEW = 'dash', PMOB = {},
 var F = { month: 'ALL', status: 'ALL', mr: 'ALL', q: '' };
 var STATUS_COLORS = {
   'Order Received': ['#e3f0ff', '#163a66'], 'PO Placed to Mfr - Design Pending': ['#ffd500', '#3b3200'], 'PO Placed to Mfr - Design Approved': ['#ff9f40', '#fff'],
-  'Design OK by Mfr': ['#e67300', '#fff'], 'Product Packed': ['#7a3eb6', '#fff'], 'Goods Ready - Dispatch Pending': ['#2a6bd9', '#fff'], 'Challan Generated': ['#df2323', '#fff'],
+  'Design OK by Mfr': ['#e67300', '#fff'], 'Product Packed': ['#7a3eb6', '#fff'], 'Goods Ready - Dispatch Pending': ['#2a6bd9', '#fff'], 'Challan Generated': ['#df2323', '#fff'], 'PO On Hold': ['#5b6b7c', '#fff'],
   'Dispatched': ['#1e6b2d', '#fff'], 'Cancelled by Party': ['#0a2a5c', '#fff'], 'Cancelled by Mfr': ['#808080', '#fff']
 };
 
@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 17-12-2026 (v8)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 18-12-2026 (v9)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -338,7 +338,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 17-12-2026 (v8)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 18-12-2026 (v9)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -393,7 +393,7 @@ function openPO(row) {
   h += '<div class="card det grid2">' +
     f('S.N', esc(p.sn)) + f('Date', dmy(p.date)) + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
     f('Party Mobile', p.mobile ? mobLinks(p.mobile) : '') + f('Entry By', esc(p.entryBy)) +
-    f('Party Email', esc(p.email)) + f('Client Email', p.clientMail ? '✅ Sent ' + esc(p.clientMail.split(' → ')[0]) : (p.email ? 'Not sent' : '')) +
+    f('Party Email', esc(p.email)) + (p.statusMails ? f('Status Emails', esc(p.statusMails).replace(/\n/g, '<br>')) : '') + f('Client Email', p.clientMail ? '✅ Sent ' + esc(p.clientMail.split(' → ')[0]) : (p.email ? 'Not sent' : '')) +
     f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Carton / Label', esc(p.carton)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
     f(blankV(p.fqty) ? 'Qty' : 'Ordered Qty', cnt(p.qty)) + f('Sale Rate', n(p.rate)) +
     (blankV(p.fqty) ? '' : f('Final Qty (Challan)', '<b>' + cnt(p.fqty) + '</b>') + f('Final Cyl. / Inv. Charges', money(p.fcyl) + ' / ' + money(p.finv)) +
@@ -443,10 +443,39 @@ function changeStatus(row) {
   var s = $('newst').value; var p = findPO(row);
   if ((p.status || 'Order Received') === s) { toast('This is already the current status'); return; }
   if (FINAL_ST.indexOf(s) !== -1 && blankV(p.fqty)) { finalPopup(row, s); return; }
+  if (canMail(p, s)) { statusMailPopup(row, s); return; }
   if (s !== 'Order Received' && !confirm('After changing the status to "' + s + '", this PO will be locked. Continue?')) return;
+  doStatus(row, s, null, false);
+}
+function canMail(p, s) { return (LISTS.mailStatuses || []).indexOf(s) !== -1; }
+function doStatus(row, s, fin, notify) {
   busy(true);
-  api('setStatus', row, s).then(function (np) { replacePO(np); busy(false); toast('Status updated'); openPO(row); })
-    .catch(function (e) { busy(false); toast(e.message, 4000); });
+  api('setStatus', row, s, fin, notify).then(function (np) {
+    closeFinal(); replacePO(np); busy(false);
+    toast('Status updated ✔' + (np.mailNote ? ' • ' + np.mailNote : ''), 4500); openPO(row);
+  }).catch(function (e) { busy(false); toast(e.message, 5000); });
+}
+function mailAskHtml(p, s) {
+  if (!canMail(p, s)) return '';
+  if (!p.email) return '<div class="muted" style="margin-top:10px;color:#d96600">No party email in this PO, so no email can be sent.</div>';
+  return '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-weight:600;color:#1b3a5a">' +
+    '<input type="checkbox" id="st_mail" checked style="width:20px;height:20px;margin-top:2px"> Send email to the party about this update' +
+    '<span class="muted" style="font-weight:400;display:block"></span></label><div class="muted">To: ' + esc(p.email) + '</div>';
+}
+function statusMailPopup(row, s) {
+  var p = findPO(row);
+  var d = document.createElement('div'); d.id = 'finbox';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0">' +
+    '<div style="font-size:17px;font-weight:700;color:#1b3a5a">Change status?</div>' +
+    '<div class="muted" style="margin-top:4px">' + esc(p.brand) + ' • ' + esc(p.party) + '</div>' +
+    '<div style="margin-top:10px">New status: ' + badge(s) + '</div>' +
+    (s !== 'Order Received' ? '<div class="muted" style="margin-top:8px">After this change the PO will be locked.</div>' : '') +
+    mailAskHtml(p, s) +
+    '<div style="height:12px"></div><button class="btn g" id="st_go">✔ Change Status</button>' +
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button></div>';
+  document.body.appendChild(d);
+  $('st_go').onclick = function () { doStatus(row, s, null, !!($('st_mail') && $('st_mail').checked)); };
 }
 function finalPopup(row, s) {
   var p = findPO(row);
@@ -461,6 +490,7 @@ function finalPopup(row, s) {
     '<div><label>Final Inventory Charges</label><input id="fin_i" type="number" step="any" value="' + esc(blankV(p.inv) ? 0 : p.inv) + '" oninput="finCalc(' + row + ')"></div></div>' +
     '<div class="sale" id="fin_v"></div>' +
     '<div class="muted" style="margin-top:6px">The sale value of this PO will be counted from these final figures. They cannot be changed later.</div>' +
+    mailAskHtml(p, s) +
     '<div style="height:10px"></div><button class="btn g" onclick="saveFinal(' + row + ',\'' + esc(s) + '\')">💾 Save &amp; Change Status</button>' +
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button></div>';
   document.body.appendChild(d); finCalc(row); $('fin_q').focus();
@@ -473,9 +503,7 @@ function finCalc(row) {
 function saveFinal(row, s) {
   var q = val('fin_q'), c = val('fin_c'), i = val('fin_i');
   if (!q || n(q) <= 0) { toast('Please enter the Final Qty'); return; }
-  busy(true);
-  api('setStatus', row, s, { qty: q, cyl: c, inv: i }).then(function (np) { closeFinal(); replacePO(np); busy(false); toast('Status updated with final challan values ✔', 3500); openPO(row); })
-    .catch(function (e) { busy(false); toast(e.message, 5000); });
+  doStatus(row, s, { qty: q, cyl: c, inv: i }, !!($('st_mail') && $('st_mail').checked));
 }
 function savePurchase(row) {
   var g = function (id) { return $(id) ? $(id).value.trim() : ''; };
