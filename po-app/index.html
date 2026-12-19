@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 18-12-2026 (v10)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 18-12-2026 (v11)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -302,9 +302,9 @@ function renderDash() {
   var st = {}; LISTS.statuses.forEach(function (s) { st[s] = [0, 0]; });
   L.forEach(function (p) {
     var s = p.status || 'Order Received';
-    sale += n(p.sale); adv += n(p.adv); qty += n(blankV(p.fqty) ? p.qty : p.fqty);
-    if (s === 'Dispatched') disp++; else if (s.indexOf('Cancelled') === 0) canc++; else pend++;
-    if (st[s]) { st[s][0]++; st[s][1] += n(p.sale); }
+    sale += n(p.sale); if (!inactive(p)) adv += n(p.adv); qty += n(blankV(p.fqty) ? p.qty : p.fqty);
+    if (s === 'Dispatched') disp++; else if (s.indexOf('Cancelled') === 0) canc++; else if (s !== 'PO On Hold') pend++;
+    if (st[s]) { st[s][0]++; st[s][1] += gross(p); }
     if (p.party) parties[p.party.toUpperCase()] = 1;
   });
   var h = '<div class="filters">' + monthSelect('fm') + '<button class="btn ghost" style="width:auto" onclick="refresh()">↻</button></div>';
@@ -338,7 +338,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 18-12-2026 (v10)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 18-12-2026 (v11)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -373,7 +373,7 @@ function drawList() {
   $('plist').innerHTML = show.map(function (p) {
     return '<div class="card po" onclick="openPO(' + p.row + ')"><div class="main"><div class="t">' + esc(p.brand) +
       (isLocked(p) ? '<span class="lockic">🔒</span>' : '') + repeatTag(p.brand) + '</div><div class="s">' + esc(p.party || '—') + '</div><div class="s">' +
-      esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + (p.category ? ' • ' + esc(p.category) : '') + '</div>' + badge(p.status) + '</div><div><div class="amt">' + money(p.sale) +
+      esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + (p.category ? ' • ' + esc(p.category) : '') + '</div>' + badge(p.status) + '</div><div><div class="amt">' + saleShow(p) +
       '</div><div class="dt">' + dmy(p.date) + '</div><div class="dt">' + cnt(p.qty) + ' × ' + n(p.rate) + '</div></div></div>';
   }).join('') + (L.length > 200 ? '<div class="muted center">Showing first 200. Use search or filters to find more.</div>' : '') +
     (L.length === 0 ? '<div class="muted center" style="margin-top:30px">No PO found</div>' : '');
@@ -389,7 +389,8 @@ function openPO(row) {
   var admin = USER.perm.admin, prof = USER.perm.profit;
   function f(k, v) { return '<div><div class="k">' + k + '</div><div class="v">' + (v === '' || v == null ? '—' : v) + '</div></div>'; }
   var h = '<div class="card"><div class="row"><div style="flex:1"><div class="t" style="font-size:18px;font-weight:700">' + esc(p.brand) +
-    '</div>' + badge(p.status) + repeatTag(p.brand) + (isLocked(p) ? ' <span class="muted">🔒 Locked</span>' : '') + '</div><div class="amt" style="font-size:18px;font-weight:700">' + money(p.sale) + '</div></div></div>';
+    '</div>' + badge(p.status) + repeatTag(p.brand) + (isLocked(p) ? ' <span class="muted">🔒 Locked</span>' : '') + '</div><div class="amt" style="font-size:18px;font-weight:700">' + saleShow(p) + '</div></div></div>' +
+    (inactive(p) ? '<div class="sale" style="background:#fff4e0;color:#8a4b00">This PO is ' + esc(p.status) + ', so its value (' + money(gross(p)) + ') is <b>not counted</b> in Sale Value, Balance and Profit.</div>' : '');
   h += '<div class="card det grid2">' +
     f('S.N', esc(p.sn)) + f('Date', dmy(p.date)) + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
     f('Party Mobile', p.mobile ? mobLinks(p.mobile) : '') + f('Entry By', esc(p.entryBy)) +
@@ -397,7 +398,7 @@ function openPO(row) {
     f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Carton / Label', esc(p.carton)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
     f(blankV(p.fqty) ? 'Qty' : 'Ordered Qty', cnt(p.qty)) + f('Sale Rate', n(p.rate)) +
     (blankV(p.fqty) ? '' : f('Final Qty (Challan)', '<b>' + cnt(p.fqty) + '</b>') + f('Final Cyl. / Inv. Charges', money(p.fcyl) + ' / ' + money(p.finv)) +
-      f('Ordered Value', money(n(p.qty) * n(p.rate) + n(p.cyl) + n(p.inv))) + f('Final Sale Value', '<b>' + money(p.sale) + '</b>')) + f('Advance', p.adv === '' ? '' : money(p.adv)) + f('Balance', money(n(p.sale) - n(p.adv))) +
+      f('Ordered Value', money(n(p.qty) * n(p.rate) + n(p.cyl) + n(p.inv))) + f('Final Sale Value', '<b>' + money(p.sale) + '</b>')) + f('Advance', p.adv === '' ? '' : money(p.adv)) + f('Balance', inactive(p) ? '—' : money(n(p.sale) - n(p.adv))) +
     f('Cylinder Charges', p.cyl === '' ? '' : money(p.cyl)) + f('Inventory Charges', p.inv === '' ? '' : money(p.inv)) +
     (prof ? f('Purchase Rate', p.pur === '' ? '<span style="color:#d96600">RATE PENDING</span>' : n(p.pur)) + f('Total Cost', p.cost === '' ? '' : money(p.cost)) +
       f('Profit', p.profit === '' ? '' : money(p.profit)) + f('Profit %', p.pct === '' ? '' : (n(p.pct) * 100).toFixed(1) + '%') : '') +
@@ -446,6 +447,12 @@ function openPO(row) {
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.remove('on'); });
 }
 var FINAL_ST = ['Challan Generated', 'Dispatched'];
+function inactive(p) { var s = p.status || ''; return s.indexOf('Cancelled') === 0 || s === 'PO On Hold'; }
+function gross(p) {
+  var q = blankV(p.fqty) ? p.qty : p.fqty, c = blankV(p.fcyl) ? p.cyl : p.fcyl, i = blankV(p.finv) ? p.inv : p.finv;
+  return n(q) * n(p.rate) + n(c) + n(i);
+}
+function saleShow(p) { return inactive(p) ? '<span style="text-decoration:line-through;opacity:.6">' + money(gross(p)) + '</span>' : money(p.sale); }
 function blankV(v) { return v === '' || v === null || v === undefined; }
 function changeStatus(row) {
   var s = $('newst').value; var p = findPO(row);
