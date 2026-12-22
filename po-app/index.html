@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v15)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v16)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -209,20 +209,36 @@ function verifyCode() {
 }
 function doLogout(silent) {
   if (TOKEN && !silent) call('logout', TOKEN).catch(function () {});
-  TOKEN = null; USER = null; store('bionial_token', null); showLogin('');
+  TOKEN = null; USER = null; CRM = null; store('bionial_token', null); store(CACHE_KEY, null); store('cmd_crm_v1', null); renderCRM._fresh = false; showLogin('');
+}
+/* Fast start: show the last saved data instantly, then refresh it from the sheet in the background */
+var CACHE_KEY = 'cmd_cache_v1';
+function applyData(init, pos) {
+  USER = init.user; LISTS = init.lists; PMOB = init.partyMobile || {}; PEMAIL = init.partyEmail || {}; MFRMAIL = init.mfrEmail || {}; BRANDS = init.brands || {}; POS = pos;
+  $('hdr').classList.remove('hide'); $('nav').classList.remove('hide');
+  $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
+  var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, menu: true };
+  document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('hide', !allow[b.dataset.v]); });
 }
 function start() {
-  busy(true);
+  var cached = null;
+  try { cached = JSON.parse(load(CACHE_KEY) || 'null'); } catch (e) { cached = null; }
+  if (cached && cached.token === TOKEN) { applyData(cached.init, cached.pos); navInit(); go(home()); setSync(true); }
+  else busy(true);
   Promise.all([api('getInit'), api('getPOs')]).then(function (r) {
-    USER = r[0].user; LISTS = r[0].lists; PMOB = r[0].partyMobile || {}; PEMAIL = r[0].partyEmail || {}; MFRMAIL = r[0].mfrEmail || {}; BRANDS = r[0].brands || {}; POS = r[1];
-    $('hdr').classList.remove('hide'); $('nav').classList.remove('hide');
-    $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
-    var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, menu: true };
-    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('hide', !allow[b.dataset.v]); });
-    busy(false); navInit(); go(home());
-  }).catch(function (e) { busy(false); if (e.message.indexOf('SESSION') === -1) showLogin(e.message); });
+    store(CACHE_KEY, JSON.stringify({ token: TOKEN, init: r[0], pos: r[1] }));
+    var first = !USER;
+    applyData(r[0], r[1]); busy(false); setSync(false);
+    if (first) { navInit(); go(home()); }
+    else if (!$('finbox') && (VIEW === 'dash' || VIEW === 'list' || VIEW === 'pl' || VIEW === 'plmr')) { NAV_SKIP = true; try { go(VIEW); } finally { NAV_SKIP = false; } }
+  }).catch(function (e) { busy(false); setSync(false); if (e.message.indexOf('SESSION') === -1) { if (USER) toast('Could not refresh: ' + e.message, 4000); else showLogin(e.message); } });
 }
-function refresh() { busy(true); return api('getPOs').then(function (r) { POS = r; busy(false); go(VIEW); }).catch(function (e) { busy(false); toast(e.message); }); }
+function setSync(on) {
+  var el = $('syncdot');
+  if (!el) { el = document.createElement('div'); el.id = 'syncdot'; el.style.cssText = 'position:fixed;top:70px;right:12px;z-index:50;background:#0a64aa;color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;box-shadow:0 2px 8px rgba(0,0,0,.15)'; el.textContent = '⟳ Updating…'; document.body.appendChild(el); }
+  el.style.display = on ? 'block' : 'none';
+}
+function refresh() { busy(true); return api('getPOs').then(function (r) { POS = r; busy(false); try { var c = JSON.parse(load(CACHE_KEY) || 'null'); if (c) { c.pos = r; store(CACHE_KEY, JSON.stringify(c)); } } catch (e) {} go(VIEW); }).catch(function (e) { busy(false); toast(e.message); }); }
 
 /* ---------- nav ---------- */
 /* ---------- back button / history ---------- */
@@ -340,7 +356,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v15)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v16)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -741,12 +757,22 @@ function isRecall(c) { var d = daysSince(c.lastCall); return c.lead !== 'Not Int
 function isNeglected(c) { var d = daysSince(c.lastCall); return c.lead !== 'Not Interested' && (d === null || d >= CF.days); }
 function renderCRM(force) {
   $('title').textContent = 'CRM';
-  if (!CRM || force) {
-    busy(true);
-    api('crmGet').then(function (d) { CRM = d; busy(false); drawCRM(); }).catch(function (e) { busy(false); toast(e.message, 4000); });
-    if (!CRM) { $('app').innerHTML = '<div class="card center muted">Loading CRM…</div>'; return; }
+  if (!CRM) { try { var cc = JSON.parse(load('cmd_crm_v1') || 'null'); if (cc && cc.token === TOKEN) CRM = cc.data; } catch (e) {} }
+  if (CRM) drawCRM(); else $('app').innerHTML = '<div class="card center muted">Loading CRM…</div>';
+  if (force || !CRM || !renderCRM._fresh) {
+    if (CRM) setSync(true); else busy(true);
+    api('crmGet').then(function (d) {
+      CRM = d; renderCRM._fresh = true; busy(false); setSync(false);
+      store('cmd_crm_v1', JSON.stringify({ token: TOKEN, data: d }));
+      if (VIEW === 'crm' && !$('finbox')) drawCRM();
+    }).catch(function (e) {
+      busy(false); setSync(false);
+      if (CRM) { toast('Could not refresh CRM: ' + e.message, 4000); return; }
+      $('app').innerHTML = '<div class="card center"><div style="font-size:36px">⚠️</div><div style="font-weight:700;margin-top:6px">CRM could not be loaded</div>' +
+        '<div class="muted" style="margin-top:6px">' + esc(e.message) + (e.message.indexOf('Unknown request') !== -1 ? '<br><br>The new Code.gs is not deployed yet. In Apps Script, paste the latest Code.gs, then Deploy → Manage deployments → Edit → New version → Deploy.' : '') +
+        '</div><div style="height:12px"></div><button class="btn" onclick="renderCRM(true)">Try Again</button></div>';
+    });
   }
-  drawCRM();
 }
 function crmVisible() {
   return CRM.customers.filter(function (c) { return CF.mr === 'ALL' || (CF.mr === '(Not assigned)' ? !c.mr : c.mr === CF.mr); });
@@ -903,8 +929,10 @@ function saveCust(row) {
     .catch(function (e) { busy(false); toast(e.message, 4500); });
 }
 function replaceCust(nc) {
-  for (var i = 0; i < CRM.customers.length; i++) if (CRM.customers[i].row === nc.row) { CRM.customers[i] = nc; return; }
-  CRM.customers.push(nc);
+  var done = false;
+  for (var i = 0; i < CRM.customers.length; i++) if (CRM.customers[i].row === nc.row) { CRM.customers[i] = nc; done = true; break; }
+  if (!done) CRM.customers.push(nc);
+  setTimeout(function () { store('cmd_crm_v1', JSON.stringify({ token: TOKEN, data: CRM })); }, 0);
 }
 
 function renderPL(mode) {
