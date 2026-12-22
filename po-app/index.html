@@ -120,7 +120,7 @@
   <button data-v="dash" onclick="go('dash')"><span class="ic">📊</span>Dashboard</button>
   <button data-v="list" onclick="go('list')"><span class="ic">📋</span>PO List</button>
   <button data-v="form" class="add" onclick="openForm()"><span class="ic">＋</span>New PO</button>
-  <button data-v="pl" id="navpl" onclick="go('pl')"><span class="ic">💰</span>Profit</button>
+  <button data-v="menu" id="navmenu" onclick="go('menu')"><span class="ic">☰</span>Menu</button>
 </nav>
 <div id="toast"></div>
 <div id="loading">Loading…</div>
@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 19-12-2026 (v12)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v15)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -217,7 +217,7 @@ function start() {
     USER = r[0].user; LISTS = r[0].lists; PMOB = r[0].partyMobile || {}; PEMAIL = r[0].partyEmail || {}; MFRMAIL = r[0].mfrEmail || {}; BRANDS = r[0].brands || {}; POS = r[1];
     $('hdr').classList.remove('hide'); $('nav').classList.remove('hide');
     $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
-    var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, pl: P.profit };
+    var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, menu: true };
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('hide', !allow[b.dataset.v]); });
     busy(false); navInit(); go(home());
   }).catch(function (e) { busy(false); if (e.message.indexOf('SESSION') === -1) showLogin(e.message); });
@@ -275,13 +275,15 @@ function formDirty() { return FORM_SNAP !== '' && formSnap() !== FORM_SNAP; }
 function home() { var P = USER.perm; return P.dash ? 'dash' : P.list ? 'list' : P.newpo ? 'form' : 'none'; }
 function go(v) {
   var P = USER ? USER.perm : {};
-  if ((v === 'dash' && !P.dash) || (v === 'list' && !P.list) || (v === 'pl' && !P.profit) || (v === 'form' && !P.newpo)) v = home();
+  if ((v === 'dash' && !P.dash) || (v === 'list' && !P.list) || ((v === 'pl' || v === 'plmr') && !P.profit) || (v === 'form' && !P.newpo)) v = home();
   if (v === 'form') { openForm(); return; }
   if (v === 'none') { $('app').innerHTML = '<div class="card center muted">You do not have access to any section yet. Please contact the Admin.</div>'; return; }
   VIEW = v; window.scrollTo(0, 0); FORM_SNAP = '';
   CUR_STATE = { v: v }; navPush(CUR_STATE);
-  document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
-  if (v === 'dash') renderDash(); else if (v === 'list') renderList(); else if (v === 'pl') renderPL();
+  var navV = (v === 'pl' || v === 'plmr' || v === 'crm') ? 'menu' : v;
+  document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navV); });
+  if (v === 'dash') renderDash(); else if (v === 'list') renderList(); else if (v === 'pl') renderPL('month');
+  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM();
 }
 
 function months() {
@@ -338,7 +340,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 19-12-2026 (v12)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v15)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -706,12 +708,213 @@ function addItem(type, label) {
 }
 
 /* ---------- profit loss (admin) ---------- */
-function renderPL() {
+/* ---------- MENU ---------- */
+function renderMenu() {
+  $('title').textContent = 'Menu';
+  var P = USER.perm;
+  function item(v, ic, t, sub) {
+    return '<div class="card" style="display:flex;align-items:center;gap:14px;cursor:pointer;margin-bottom:12px" onclick="go(\'' + v + '\')">' +
+      '<div style="font-size:28px;width:48px;height:48px;border-radius:14px;background:#eaf4fc;display:flex;align-items:center;justify-content:center">' + ic + '</div>' +
+      '<div style="flex:1"><div style="font-weight:700;color:#1b3a5a;font-size:16px">' + t + '</div><div class="muted">' + sub + '</div></div>' +
+      '<div style="font-size:22px;color:#0a64aa">›</div></div>';
+  }
+  var h = '';
+  if (P.profit) {
+    h += item('pl', '💰', 'Profit & Loss', 'Month-wise sale, cost and profit');
+    h += item('plmr', '👥', 'MR-wise Profit & Loss', 'Sale, cost and profit for each MR');
+  }
+  h += item('crm', '📞', 'CRM – Daily Calling', 'Customer list and daily call entries');
+  $('app').innerHTML = h;
+}
+
+/* ---------- CRM (MR-wise daily calling) ---------- */
+var CRM = null, CF = { tab: 'today', q: '', lead: 'ALL', mr: 'ALL', days: 30 };
+var NO_ANSWER = ['Not Answered', 'Busy', 'Switched Off', 'Call Back Later'];
+function daysSince(dt) { if (!dt) return null; var a = new Date(dt.slice(0, 10) + 'T00:00:00'), b = new Date(CRM.today + 'T00:00:00'); return Math.round((b - a) / 86400000); }
+function ageTag(c) {
+  var d = daysSince(c.lastCall);
+  if (d === null) return '<span class="badge" style="background:#ffe3e3;color:#c62828">Never called</span>';
+  var col = d >= 30 ? ['#ffe3e3', '#c62828'] : d >= 15 ? ['#fff4e0', '#8a4b00'] : ['#e3f6e5', '#1e6b2d'];
+  return '<span class="badge" style="background:' + col[0] + ';color:' + col[1] + '">' + (d === 0 ? 'Called today' : d + ' days ago') + '</span>';
+}
+function isRecall(c) { var d = daysSince(c.lastCall); return c.lead !== 'Not Interested' && NO_ANSWER.indexOf(c.lastResult) !== -1 && d !== null && d >= 2 && (!c.next || c.next <= CRM.today); }
+function isNeglected(c) { var d = daysSince(c.lastCall); return c.lead !== 'Not Interested' && (d === null || d >= CF.days); }
+function renderCRM(force) {
+  $('title').textContent = 'CRM';
+  if (!CRM || force) {
+    busy(true);
+    api('crmGet').then(function (d) { CRM = d; busy(false); drawCRM(); }).catch(function (e) { busy(false); toast(e.message, 4000); });
+    if (!CRM) { $('app').innerHTML = '<div class="card center muted">Loading CRM…</div>'; return; }
+  }
+  drawCRM();
+}
+function crmVisible() {
+  return CRM.customers.filter(function (c) { return CF.mr === 'ALL' || (CF.mr === '(Not assigned)' ? !c.mr : c.mr === CF.mr); });
+}
+function leadBadge(l) {
+  var col = { 'New Lead': ['#e8f1fb', '#0a64aa'], 'Interested': ['#fff4e0', '#8a4b00'], 'Follow-up': ['#f1eafd', '#5b2ca0'], 'Hot - Order Expected': ['#ffe3e3', '#c62828'],
+    'Order Received': ['#e3f6e5', '#1e6b2d'], 'Existing Customer': ['#e6f7f6', '#0b6b63'], 'Not Interested': ['#eceff1', '#546e7a'] }[l] || ['#eee', '#333'];
+  return l ? '<span class="badge" style="background:' + col[0] + ';color:' + col[1] + '">' + esc(l) + '</span>' : '';
+}
+function drawCRM() {
+  var T = CRM.today, h = '';
+  var vis = crmVisible();
+  var visIds = {}; vis.forEach(function (c) { visIds[c.id] = 1; });
+  var callsToday = CRM.calls.filter(function (k) { return k.time.slice(0, 10) === T && visIds[k.id]; });
+  var due = vis.filter(function (c) { return c.next && c.next <= T && c.lead !== 'Not Interested'; });
+  h += '<div class="kpis">' + kpi('Customers', cnt(vis.length), 'hero', '👥') + kpi('Calls Today', cnt(callsToday.length), 'good', '📞') +
+    kpi('Follow-ups Due', cnt(due.length), due.length ? 'warn' : '', '⏰') +
+    kpi('Connected Today', cnt(callsToday.filter(function (k) { return k.result === 'Connected'; }).length), '', '✅') +
+    kpi('Recall Pending', cnt(vis.filter(isRecall).length), vis.filter(isRecall).length ? 'warn' : '', '🔁') +
+    kpi('Not Called ' + CF.days + '+ Days', cnt(vis.filter(isNeglected).length), vis.filter(isNeglected).length ? 'warn' : '', '⚠️') + '</div>';
+  if (CRM.all) {
+    var mrs = CRM.mrs.slice(); mrs.push('(Not assigned)');
+    h += '<div class="filters"><select onchange="CF.mr=this.value;drawCRM()"><option value="ALL">All MRs</option>' +
+      mrs.map(function (m) { return '<option' + (CF.mr === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>' +
+      '<button class="btn ghost" style="width:auto" onclick="renderCRM(true)">↻</button></div>';
+  } else h += '<div class="filters"><div class="muted" style="flex:1">My customers – ' + esc(CRM.myMr) + '</div><button class="btn ghost" style="width:auto" onclick="renderCRM(true)">↻</button></div>';
+  var tabs = [['today', '⏰ Today'], ['pending', '⚠️ Pending'], ['cust', '👥 All'], ['calls', '📞 Calls']];
+  h += '<div style="display:flex;gap:8px;margin:4px 0 12px">' + tabs.map(function (t) {
+    return '<button class="btn ' + (CF.tab === t[0] ? '' : 'ghost') + '" style="flex:1;padding:10px 6px;font-size:14px" onclick="CF.tab=\'' + t[0] + '\';drawCRM()">' + t[1] + '</button>';
+  }).join('') + '</div>';
+  if (CF.tab === 'today') {
+    if (CRM.all) {
+      var by = {};
+      CRM.calls.forEach(function (k) { if (k.time.slice(0, 10) !== T) return; var m = k.mr || '—'; if (!by[m]) by[m] = [0, 0]; by[m][0]++; if (k.result === 'Connected') by[m][1]++; });
+      h += '<h2>Today\'s Calls – MR-wise</h2><div class="card tbl"><table><tr><th>MR</th><th>Calls</th><th>Connected</th></tr>' +
+        (Object.keys(by).length ? Object.keys(by).sort().map(function (m) { return '<tr onclick="CF.mr=\'' + esc(m) + '\';CF.tab=\'calls\';drawCRM()"><td>' + esc(m) + '</td><td>' + by[m][0] + '</td><td>' + by[m][1] + '</td></tr>'; }).join('')
+          : '<tr><td colspan="3" class="muted">No calls entered today yet</td></tr>') + '</table></div>';
+    }
+    h += '<h2>Follow-ups Due (' + due.length + ')</h2>';
+    due.sort(function (a, b) { return a.next < b.next ? -1 : 1; });
+    h += due.length ? due.map(custCard).join('') : '<div class="card center muted">No follow-ups due. 👍 Go to Customers to call someone.</div>';
+  } else if (CF.tab === 'pending') {
+    var rc = vis.filter(isRecall).sort(function (a, b) { return a.lastCall < b.lastCall ? -1 : 1; });
+    var ng = vis.filter(isNeglected).sort(function (a, b) { return (a.lastCall || '') < (b.lastCall || '') ? -1 : 1; });
+    if (CRM.all) {
+      var bm = {};
+      vis.forEach(function (c) { var m = c.mr || '(Not assigned)'; if (!bm[m]) bm[m] = [0, 0, 0]; bm[m][0]++; if (isRecall(c)) bm[m][1]++; if (isNeglected(c)) bm[m][2]++; });
+      h += '<h2>MR-wise Pending</h2><div class="card tbl"><table><tr><th>MR</th><th>Customers</th><th>Recall</th><th>No call ' + CF.days + 'd+</th></tr>' +
+        Object.keys(bm).sort().map(function (m) { return '<tr onclick="CF.mr=\'' + esc(m) + '\';drawCRM()"><td>' + esc(m) + '</td><td>' + bm[m][0] + '</td><td style="color:' + (bm[m][1] ? '#d96600' : '#1e6b2d') + '">' + bm[m][1] + '</td><td style="color:' + (bm[m][2] ? '#c62828' : '#1e6b2d') + ';font-weight:700">' + bm[m][2] + '</td></tr>'; }).join('') + '</table></div>';
+    }
+    h += '<h2>🔁 Recall Pending (' + rc.length + ')</h2><div class="muted" style="margin-bottom:8px">Last call was Not Answered / Busy / Switched Off / Call Back Later and nobody called again.</div>' +
+      (rc.length ? rc.map(custCard).join('') : '<div class="card center muted">No recall pending 👍</div>');
+    h += '<h2>⚠️ Not Called for Long</h2><div class="filters"><span class="muted">Not called for</span><select onchange="CF.days=Number(this.value);drawCRM()">' +
+      [7, 15, 30, 60, 90].map(function (d) { return '<option value="' + d + '"' + (CF.days === d ? ' selected' : '') + '>' + d + '+ days</option>'; }).join('') + '</select></div>' +
+      '<div class="muted" style="margin-bottom:8px">' + ng.length + ' customers (never called or last call ' + CF.days + '+ days ago). "Not Interested" customers are not shown.</div>' +
+      (ng.length ? ng.slice(0, 200).map(custCard).join('') : '<div class="card center muted">All customers called recently 👍</div>');
+  } else if (CF.tab === 'cust') {
+    h += '<div class="filters"><input placeholder="🔍 Search name, mobile, city" value="' + esc(CF.q) + '" oninput="CF.q=this.value;drawCustList()" style="flex:2">' +
+      '<select onchange="CF.lead=this.value;drawCustList()"><option value="ALL">All Status</option>' + CRM.leads.map(function (l) { return '<option' + (CF.lead === l ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select></div>' +
+      '<button class="btn g" onclick="custForm()">＋ Add New Customer</button><div style="height:10px"></div><div id="custlist"></div>';
+  } else {
+    var ks = CRM.calls.filter(function (k) { return visIds[k.id]; });
+    h += '<h2>Call History (last 90 days) – ' + ks.length + '</h2>' + (ks.length ? ks.slice(0, 300).map(function (k) {
+      return '<div class="card" style="padding:12px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(k.name) + '</b><span class="muted">' + dmy(k.time.slice(0, 10)) + ' ' + k.time.slice(11) + '</span></div>' +
+        '<div class="muted">' + esc(k.mr) + ' • ' + esc(k.result) + (k.next ? ' • Next: ' + dmy(k.next) : '') + '</div>' + leadBadge(k.lead) +
+        (k.remark ? '<div style="margin-top:6px">' + esc(k.remark) + '</div>' : '') + '</div>';
+    }).join('') : '<div class="card center muted">No calls yet</div>');
+  }
+  $('app').innerHTML = h;
+  if (CF.tab === 'cust') drawCustList();
+}
+function drawCustList() {
+  var q = CF.q.toLowerCase().trim();
+  var L = crmVisible().filter(function (c) {
+    if (CF.lead !== 'ALL' && c.lead !== CF.lead) return false;
+    return !q || (c.name + ' ' + c.contact + ' ' + c.mobile + ' ' + c.city + ' ' + c.state + ' ' + c.id).toLowerCase().indexOf(q) !== -1;
+  });
+  L.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  $('custlist').innerHTML = '<div class="muted" style="margin-bottom:8px">' + L.length + ' customers</div>' + L.slice(0, 200).map(custCard).join('') +
+    (L.length > 200 ? '<div class="muted center">Showing first 200 – use search to find others</div>' : '');
+}
+function custCard(c) {
+  var d = String(c.mobile).replace(/[^0-9]/g, ''), w = d.length === 10 ? '91' + d : d;
+  var over = c.next && c.next < CRM.today;
+  return '<div class="card" style="padding:14px;margin-bottom:10px">' +
+    '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b style="color:#1b3a5a">' + esc(c.name) + '</b>' +
+    '<div class="muted">' + esc(c.id) + (c.contact ? ' • ' + esc(c.contact) : '') + (c.city ? ' • ' + esc(c.city) : '') + (CRM.all ? ' • ' + (c.mr ? esc(c.mr) : '<span style="color:#d96600">No MR</span>') : '') + '</div></div>' + leadBadge(c.lead) + '</div>' +
+    '<div style="margin-top:6px">' + ageTag(c) + '</div>' +
+    (c.next ? '<div style="margin-top:6px;' + (over ? 'color:#c62828;font-weight:700' : '') + '">⏰ Next follow-up: ' + dmy(c.next) + (over ? ' (overdue)' : '') + '</div>' : '') +
+    (c.lastCall ? '<div class="muted" style="margin-top:4px">Last call: ' + dmy(c.lastCall.slice(0, 10)) + ' – ' + esc(c.lastResult) + (c.lastRemark ? ' – ' + esc(c.lastRemark) : '') + '</div>' : '') +
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+    (d ? '<a class="btn ghost" style="flex:1;width:auto;text-align:center;text-decoration:none;padding:9px" href="tel:' + esc(d) + '">📞 Call</a>' +
+      '<a class="btn ghost" style="flex:1;width:auto;text-align:center;text-decoration:none;padding:9px" target="_blank" href="https://wa.me/' + w + '">💬</a>' : '<span class="muted" style="flex:1">No mobile</span>') +
+    '<button class="btn" style="flex:1.4;width:auto;padding:9px" onclick="callForm(' + c.row + ')">📝 Log Call</button>' +
+    '<button class="btn ghost" style="width:auto;padding:9px 12px" onclick="custForm(' + c.row + ')">✏️</button></div></div>';
+}
+function findCust(row) { for (var i = 0; i < CRM.customers.length; i++) if (CRM.customers[i].row === row) return CRM.customers[i]; return null; }
+function crmPopup(html) {
+  var d = document.createElement('div'); d.id = 'finbox';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+  d.innerHTML = '<div class="card" style="width:100%;max-width:440px;margin:auto;max-height:92vh;overflow:auto">' + html + '</div>';
+  document.body.appendChild(d);
+}
+function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function callForm(row) {
+  var c = findCust(row);
+  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">📝 Log Call</div><div class="muted" style="margin-top:4px">' + esc(c.name) + (c.mobile ? ' • ' + esc(c.mobile) : '') + '</div>' +
+    '<label>Call Result *</label>' + sel('k_res', CRM.results, '', true).replace('<select ', '<select onchange="resChange()" ') +
+    '<label>Lead Status</label>' + sel('k_lead', CRM.leads, c.lead, true) +
+    '<label>Remarks (what the customer said)</label><textarea id="k_rem" placeholder="e.g. Wants quotation for 10x10 Alu-Alu, will confirm next week"></textarea>' +
+    '<label>Next Follow-up Date</label><input id="k_next" type="date" value="' + addDays(3) + '">' +
+    '<div style="height:12px"></div><button class="btn g" onclick="saveCall(' + row + ')">💾 Save Call</button>' +
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button>');
+}
+function resChange() {
+  var r = val('k_res');
+  if (NO_ANSWER.indexOf(r) !== -1) { $('k_next').value = addDays(1); toast('Next follow-up set to tomorrow – please call again'); }
+  else if (r === 'Connected') $('k_next').value = addDays(3);
+}
+function saveCall(row) {
+  var k = { result: val('k_res'), lead: val('k_lead'), remark: val('k_rem'), next: val('k_next') };
+  if (!k.result) { toast('Please select the call result'); return; }
+  if (k.result === 'Connected' && !k.remark) { toast('Please write what the customer said'); return; }
+  busy(true);
+  api('crmAddCall', row, k).then(function (c) {
+    closeFinal(); busy(false); replaceCust(c);
+    CRM.calls.unshift({ time: c.lastCall, mr: c.mr || USER.mr, id: c.id, name: c.name, mobile: c.mobile, result: k.result, lead: c.lead, remark: k.remark, next: c.next, by: USER.name });
+    toast('Call saved ✔'); drawCRM();
+  }).catch(function (e) { busy(false); toast(e.message, 4500); });
+}
+function custForm(row) {
+  var c = row ? findCust(row) : { lead: 'New Lead', type: 'New Lead', mr: CRM.all ? '' : CRM.myMr };
+  function v(k) { return esc(c[k] || ''); }
+  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">' + (row ? '✏️ Edit Customer' : '＋ New Customer') + '</div>' +
+    '<label>Customer / Firm Name *</label><input id="c_name" value="' + v('name') + '">' +
+    '<label>Contact Person</label><input id="c_contact" value="' + v('contact') + '">' +
+    '<label>Mobile No. ' + (row ? '' : '*') + '</label><input id="c_mobile" type="tel" inputmode="tel" value="' + v('mobile') + '">' +
+    '<label>Email</label><input id="c_email" type="email" value="' + v('email') + '">' +
+    '<div class="grid2"><div><label>City</label><input id="c_city" value="' + v('city') + '"></div><div><label>State</label><input id="c_state" value="' + v('state') + '"></div></div>' +
+    '<label>Customer Type</label>' + sel('c_type', CRM.types, c.type, true) +
+    '<label>Lead Status</label>' + sel('c_lead', CRM.leads, c.lead, true) +
+    (CRM.all ? '<label>Assigned MR</label>' + sel('c_mr', CRM.mrs, c.mr, true) : '') +
+    (row ? '' : '<label>First Follow-up Date</label><input id="c_next" type="date" value="' + today() + '">') +
+    '<div style="height:12px"></div><button class="btn g" onclick="saveCust(' + (row || 0) + ')">💾 Save Customer</button>' +
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button>');
+}
+function saveCust(row) {
+  var c = { row: row, name: val('c_name'), contact: val('c_contact'), mobile: val('c_mobile'), email: val('c_email'), city: val('c_city'), state: val('c_state'),
+    type: val('c_type'), lead: val('c_lead'), mr: val('c_mr'), next: val('c_next') };
+  if (!c.name) { toast('Please enter the customer name'); return; }
+  if (!row && String(c.mobile).replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
+  busy(true);
+  api('crmSaveCustomer', c).then(function (nc) { closeFinal(); busy(false); replaceCust(nc); toast('Customer saved ✔'); drawCRM(); })
+    .catch(function (e) { busy(false); toast(e.message, 4500); });
+}
+function replaceCust(nc) {
+  for (var i = 0; i < CRM.customers.length; i++) if (CRM.customers[i].row === nc.row) { CRM.customers[i] = nc; return; }
+  CRM.customers.push(nc);
+}
+
+function renderPL(mode) {
   if (!USER.perm.profit) { go(home()); return; }
-  $('title').textContent = 'Profit & Loss';
+  mode = mode || 'month';
+  $('title').textContent = mode === 'mr' ? 'MR-wise P&L' : 'Profit & Loss';
   function agg(keyFn) {
     var g = {};
     POS.forEach(function (p) {
+      if (inactive(p)) return; // cancelled / on hold POs are not counted
       var k = keyFn(p); if (!g[k]) g[k] = { pos: 0, sale: 0, rp: 0, sk: 0, cost: 0, profit: 0 };
       var a = g[k]; a.pos++; a.sale += n(p.sale);
       if (p.pur !== '' && p.pur !== null) { a.rp++; a.sk += n(p.sale); a.cost += n(p.cost); a.profit += n(p.profit); }
@@ -735,14 +938,18 @@ function renderPL() {
       (a.cost ? (a.profit / a.cost * 100).toFixed(1) + '%' : '—') + '</td><td style="color:' + (pend ? '#d96600' : '#1e6b2d') + '">' + (pend || '✔') + '</td></tr>';
   }
   var tot = { sale: 0, sk: 0, cost: 0, profit: 0, pend: 0 };
-  POS.forEach(function (p) { tot.sale += n(p.sale); if (p.pur !== '' && p.pur !== null) { tot.sk += n(p.sale); tot.cost += n(p.cost); tot.profit += n(p.profit); } else tot.pend++; });
+  POS.forEach(function (p) { if (inactive(p)) return; tot.sale += n(p.sale); if (p.pur !== '' && p.pur !== null) { tot.sk += n(p.sale); tot.cost += n(p.cost); tot.profit += n(p.profit); } else tot.pend++; });
   var h = '<div class="kpis">' + kpi('Total Sale', money(tot.sale), 'hero', '₹') + kpi('Total Profit', money(tot.profit), 'good', '📈') +
     kpi('Profit % (on cost)', tot.cost ? (tot.profit / tot.cost * 100).toFixed(1) + '%' : '—') + kpi('Rate Pending POs', cnt(tot.pend), 'warn') + '</div>';
-  var gm = agg(function (p) { return monthKey(p.date); });
-  h += '<h2>Month-wise</h2>' + table(gm, Object.keys(gm).sort().reverse(), 'Month', monthName);
-  var gr = agg(function (p) { return mrKey(p); });
-  h += '<h2>MR-wise Summary</h2>' + table(gr, Object.keys(gr).sort(function (a, b) { return gr[b].sale - gr[a].sale; }), 'MR', esc);
-  h += '<div class="muted">Profit is calculated only for POs with a purchase rate. To add a purchase rate, open the PO (Admin can fill it once even if the PO is locked).</div>';
+  if (mode === 'mr') {
+    var gr = agg(function (p) { return mrKey(p); });
+    h += '<h2>MR-wise Profit & Loss</h2>' + table(gr, Object.keys(gr).sort(function (a, b) { return gr[b].sale - gr[a].sale; }), 'MR', esc);
+  } else {
+    var gm = agg(function (p) { return monthKey(p.date); });
+    h += '<h2>Month-wise</h2>' + table(gm, Object.keys(gm).sort().reverse(), 'Month', monthName);
+  }
+  h += '<div class="muted">Cancelled and On Hold POs are not counted. ';
+  h += 'Profit is calculated only for POs with a purchase rate. To add a purchase rate, open the PO (Admin can fill it once even if the PO is locked).</div>';
   $('app').innerHTML = h;
 }
 
