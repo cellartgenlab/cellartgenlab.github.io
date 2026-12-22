@@ -127,7 +127,7 @@
 
 <script>
 var TOKEN = null, USER = null, LISTS = null, POS = [], VIEW = 'dash', PMOB = {}, PEMAIL = {}, MFRMAIL = {}, BRANDS = {};
-var F = { month: 'ALL', status: 'ALL', mr: 'ALL', q: '' };
+var F = { month: 'ALL', from: '', to: '', status: 'ALL', mr: 'ALL', q: '' };
 var STATUS_COLORS = {
   'Order Received': ['#e3f0ff', '#163a66'], 'PO Placed to Mfr - Design Pending': ['#ffd500', '#3b3200'], 'PO Placed to Mfr - Design Approved': ['#ff9f40', '#fff'],
   'Design OK by Mfr': ['#e67300', '#fff'], 'Product Packed': ['#7a3eb6', '#fff'], 'Goods Ready - Dispatch Pending': ['#2a6bd9', '#fff'], 'Challan Generated': ['#df2323', '#fff'], 'PO On Hold': ['#5b6b7c', '#fff'],
@@ -182,7 +182,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v16)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v17)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -306,11 +306,42 @@ function months() {
   var s = {}; POS.forEach(function (p) { var k = monthKey(p.date); if (k) s[k] = 1; });
   return Object.keys(s).sort().reverse();
 }
-function monthSelect(id) {
-  return '<select id="' + id + '" onchange="F.month=this.value;go(VIEW)"><option value="ALL">All Months</option>' +
-    months().map(function (k) { return '<option value="' + k + '"' + (F.month === k ? ' selected' : '') + '>' + monthName(k) + '</option>'; }).join('') + '</select>';
+/* ---------- period filter (used by every report) ---------- */
+function ymdOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function periodRange() {
+  var t = new Date(), y = t.getFullYear(), m = t.getMonth(), k = F.month;
+  if (k === 'ALL') return null;
+  if (k === 'TODAY') return [ymdOf(t), ymdOf(t)];
+  if (k === 'YDAY') { var yd = new Date(y, m, t.getDate() - 1); return [ymdOf(yd), ymdOf(yd)]; }
+  if (k === 'WEEK') { var ws = new Date(y, m, t.getDate() - ((t.getDay() + 6) % 7)); return [ymdOf(ws), ymdOf(t)]; }
+  if (k === 'L7') return [ymdOf(new Date(y, m, t.getDate() - 6)), ymdOf(t)];
+  if (k === 'L30') return [ymdOf(new Date(y, m, t.getDate() - 29)), ymdOf(t)];
+  if (k === 'THISM') return [ymdOf(new Date(y, m, 1)), ymdOf(new Date(y, m + 1, 0))];
+  if (k === 'LASTM') return [ymdOf(new Date(y, m - 1, 1)), ymdOf(new Date(y, m, 0))];
+  if (k === 'FY') { var fy = m >= 3 ? y : y - 1; return [fy + '-04-01', (fy + 1) + '-03-31']; }
+  if (k === 'LFY') { var lf = (m >= 3 ? y : y - 1) - 1; return [lf + '-04-01', (lf + 1) + '-03-31']; }
+  if (k === 'CUSTOM') return (F.from || F.to) ? [F.from || '0000-01-01', F.to || '9999-12-31'] : null;
+  if (/^\d{4}-\d{2}$/.test(k)) return [k + '-01', ymdOf(new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)), 0))];
+  return null;
 }
-function byMonth(list) { return F.month === 'ALL' ? list : list.filter(function (p) { return monthKey(p.date) === F.month; }); }
+function inPeriod(d) { var r = periodRange(); if (!r) return true; d = String(d || '').slice(0, 10); return !!d && d >= r[0] && d <= r[1]; }
+function periodLabel() {
+  var r = periodRange(); if (!r) return 'All dates';
+  return r[0] === r[1] ? dmy(r[0]) : (r[0] === '0000-01-01' ? 'Up to ' + dmy(r[1]) : r[1] === '9999-12-31' ? 'From ' + dmy(r[0]) : dmy(r[0]) + ' to ' + dmy(r[1]));
+}
+function setPeriod(v) { F.month = v; if (v === 'CUSTOM' && !F.from) { F.from = ymdOf(new Date(new Date().getFullYear(), new Date().getMonth(), 1)); F.to = today(); } go(VIEW); }
+function monthSelect(id) {
+  var opts = [['ALL', 'All Dates'], ['TODAY', 'Today'], ['YDAY', 'Yesterday'], ['WEEK', 'This Week'], ['L7', 'Last 7 Days'], ['L30', 'Last 30 Days'],
+    ['THISM', 'This Month'], ['LASTM', 'Last Month'], ['FY', 'This Financial Year'], ['LFY', 'Last Financial Year'], ['CUSTOM', '📅 Custom Date Range']];
+  var h = '<select id="' + id + '" onchange="setPeriod(this.value)">' +
+    opts.map(function (o) { return '<option value="' + o[0] + '"' + (F.month === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+    '<optgroup label="Month">' + months().map(function (k) { return '<option value="' + k + '"' + (F.month === k ? ' selected' : '') + '>' + monthName(k) + '</option>'; }).join('') + '</optgroup></select>';
+  if (F.month === 'CUSTOM') h += '</div><div class="filters"><input type="date" value="' + esc(F.from) + '" onchange="F.from=this.value;go(VIEW)" title="From date">' +
+    '<span class="muted" style="align-self:center">to</span><input type="date" value="' + esc(F.to) + '" onchange="F.to=this.value;go(VIEW)" title="To date">';
+  return h;
+}
+function periodNote() { return '<div class="muted" style="margin:-4px 0 10px">📅 ' + periodLabel() + '</div>'; }
+function byMonth(list) { return list.filter(function (p) { return inPeriod(p.date); }); }
 
 /* ---------- dashboard ---------- */
 function renderDash() {
@@ -325,7 +356,7 @@ function renderDash() {
     if (st[s]) { st[s][0]++; st[s][1] += gross(p); }
     if (p.party) parties[p.party.toUpperCase()] = 1;
   });
-  var h = '<div class="filters">' + monthSelect('fm') + '<button class="btn ghost" style="width:auto" onclick="refresh()">↻</button></div>';
+  var h = '<div class="filters">' + monthSelect('fm') + '<button class="btn ghost" style="width:auto" onclick="refresh()">↻</button></div>' + periodNote();
   h += '<div class="kpis">' +
     kpi('Total POs', cnt(L.length), 'hero', '📦') + kpi('Sale Value', money(sale), 'hero', '₹') +
     kpi('Advance Received', money(adv), 'good', '💳') + kpi('Balance Pending', money(sale - adv), 'warn', '⏳') +
@@ -356,7 +387,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v16)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v17)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -834,8 +865,11 @@ function drawCRM() {
       '<select onchange="CF.lead=this.value;drawCustList()"><option value="ALL">All Status</option>' + CRM.leads.map(function (l) { return '<option' + (CF.lead === l ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select></div>' +
       '<button class="btn g" onclick="custForm()">＋ Add New Customer</button><div style="height:10px"></div><div id="custlist"></div>';
   } else {
-    var ks = CRM.calls.filter(function (k) { return visIds[k.id]; });
-    h += '<h2>Call History (last 90 days) – ' + ks.length + '</h2>' + (ks.length ? ks.slice(0, 300).map(function (k) {
+    var ks = CRM.calls.filter(function (k) { return visIds[k.id] && inPeriod(k.time); });
+    var kby = {}; ks.forEach(function (k) { var m = k.mr || '—'; if (!kby[m]) kby[m] = [0, 0]; kby[m][0]++; if (k.result === 'Connected') kby[m][1]++; });
+    h += '<div class="filters">' + monthSelect('fcr') + '</div>' + periodNote() + '<div class="muted" style="margin-bottom:6px">Call history is kept in the app for the last 90 days (full history is in the CRM CALLS sheet).</div>';
+    if (CRM.all && ks.length) h += '<div class="card tbl"><table><tr><th>MR</th><th>Calls</th><th>Connected</th></tr>' + Object.keys(kby).sort().map(function (m) { return '<tr><td>' + esc(m) + '</td><td>' + kby[m][0] + '</td><td>' + kby[m][1] + '</td></tr>'; }).join('') + '</table></div>';
+    h += '<h2>Calls – ' + ks.length + '</h2>' + (ks.length ? ks.slice(0, 300).map(function (k) {
       return '<div class="card" style="padding:12px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(k.name) + '</b><span class="muted">' + dmy(k.time.slice(0, 10)) + ' ' + k.time.slice(11) + '</span></div>' +
         '<div class="muted">' + esc(k.mr) + ' • ' + esc(k.result) + (k.next ? ' • Next: ' + dmy(k.next) : '') + '</div>' + leadBadge(k.lead) +
         (k.remark ? '<div style="margin-top:6px">' + esc(k.remark) + '</div>' : '') + '</div>';
@@ -941,7 +975,7 @@ function renderPL(mode) {
   $('title').textContent = mode === 'mr' ? 'MR-wise P&L' : 'Profit & Loss';
   function agg(keyFn) {
     var g = {};
-    POS.forEach(function (p) {
+    byMonth(POS).forEach(function (p) {
       if (inactive(p)) return; // cancelled / on hold POs are not counted
       var k = keyFn(p); if (!g[k]) g[k] = { pos: 0, sale: 0, rp: 0, sk: 0, cost: 0, profit: 0 };
       var a = g[k]; a.pos++; a.sale += n(p.sale);
@@ -965,9 +999,11 @@ function renderPL(mode) {
       '</td><td style="color:' + (a.profit < 0 ? '#c62828' : '#1e6b2d') + ';font-weight:700">' + money(a.profit) + '</td><td>' +
       (a.cost ? (a.profit / a.cost * 100).toFixed(1) + '%' : '—') + '</td><td style="color:' + (pend ? '#d96600' : '#1e6b2d') + '">' + (pend || '✔') + '</td></tr>';
   }
+  var PL = byMonth(POS);
   var tot = { sale: 0, sk: 0, cost: 0, profit: 0, pend: 0 };
-  POS.forEach(function (p) { if (inactive(p)) return; tot.sale += n(p.sale); if (p.pur !== '' && p.pur !== null) { tot.sk += n(p.sale); tot.cost += n(p.cost); tot.profit += n(p.profit); } else tot.pend++; });
-  var h = '<div class="kpis">' + kpi('Total Sale', money(tot.sale), 'hero', '₹') + kpi('Total Profit', money(tot.profit), 'good', '📈') +
+  PL.forEach(function (p) { if (inactive(p)) return; tot.sale += n(p.sale); if (p.pur !== '' && p.pur !== null) { tot.sk += n(p.sale); tot.cost += n(p.cost); tot.profit += n(p.profit); } else tot.pend++; });
+  var h = '<div class="filters">' + monthSelect('fpl') + '<button class="btn ghost" style="width:auto" onclick="refresh()">↻</button></div>' + periodNote() +
+    '<div class="kpis">' + kpi('Total Sale', money(tot.sale), 'hero', '₹') + kpi('Total Profit', money(tot.profit), 'good', '📈') +
     kpi('Profit % (on cost)', tot.cost ? (tot.profit / tot.cost * 100).toFixed(1) + '%' : '—') + kpi('Rate Pending POs', cnt(tot.pend), 'warn') + '</div>';
   if (mode === 'mr') {
     var gr = agg(function (p) { return mrKey(p); });
