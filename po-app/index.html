@@ -113,6 +113,7 @@
   <img class="hlogo" src="https://cellartgen.in/img/CELL-ARTGEN.png" alt="CellArtgen">
   <h1 id="title">Dashboard</h1>
   <div class="who" id="who"></div>
+  <span id="bell" onclick="go('notices')" style="position:relative;font-size:22px;cursor:pointer;margin-right:8px">🔔<b id="bellc" style="display:none;position:absolute;top:-6px;right:-8px;background:#c62828;color:#fff;font-size:10px;border-radius:10px;padding:1px 5px"></b></span>
   <button onclick="doLogout()">Logout</button>
 </header>
 <main id="app"></main>
@@ -182,7 +183,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v20)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v22)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -209,12 +210,12 @@ function verifyCode() {
 }
 function doLogout(silent) {
   if (TOKEN && !silent) call('logout', TOKEN).catch(function () {});
-  TOKEN = null; USER = null; CRM = null; store('bionial_token', null); store(CACHE_KEY, null); store('cmd_crm_v1', null); renderCRM._fresh = false; showLogin('');
+  TOKEN = null; USER = null; CRM = null; store('bionial_token', null); store(CACHE_KEY, null); store('cmd_crm_v1', null); renderCRM._fresh = false; NOTICE_SHOWN = false; NA = null; NOTICES = []; showLogin('');
 }
 /* Fast start: show the last saved data instantly, then refresh it from the sheet in the background */
-var CACHE_KEY = 'cmd_cache_v1';
+var CACHE_KEY = 'cmd_cache_v1', NOTICES = [], NOTICE_SHOWN = false;
 function applyData(init, pos) {
-  USER = init.user; LISTS = init.lists; PMOB = init.partyMobile || {}; PEMAIL = init.partyEmail || {}; MFRMAIL = init.mfrEmail || {}; BRANDS = init.brands || {}; POS = pos;
+  USER = init.user; LISTS = init.lists; PMOB = init.partyMobile || {}; PEMAIL = init.partyEmail || {}; MFRMAIL = init.mfrEmail || {}; BRANDS = init.brands || {}; POS = pos; NOTICES = init.notices || []; bellCount();
   $('hdr').classList.remove('hide'); $('nav').classList.remove('hide');
   $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
   var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, menu: true };
@@ -229,6 +230,7 @@ function start() {
     store(CACHE_KEY, JSON.stringify({ token: TOKEN, init: r[0], pos: r[1] }));
     var first = !USER;
     applyData(r[0], r[1]); busy(false); setSync(false);
+    setTimeout(noticePopup, 400);
     if (first) { navInit(); go(home()); }
     else if (!$('finbox') && (VIEW === 'dash' || VIEW === 'list' || VIEW === 'pl' || VIEW === 'plmr')) { NAV_SKIP = true; try { go(VIEW); } finally { NAV_SKIP = false; } }
   }).catch(function (e) { busy(false); setSync(false); if (e.message.indexOf('SESSION') === -1) { if (USER) toast('Could not refresh: ' + e.message, 4000); else showLogin(e.message); } });
@@ -291,15 +293,15 @@ function formDirty() { return FORM_SNAP !== '' && formSnap() !== FORM_SNAP; }
 function home() { var P = USER.perm; return P.dash ? 'dash' : P.list ? 'list' : P.newpo ? 'form' : 'none'; }
 function go(v) {
   var P = USER ? USER.perm : {};
-  if ((v === 'dash' && !P.dash) || (v === 'list' && !P.list) || ((v === 'pl' || v === 'plmr') && !P.profit) || (v === 'form' && !P.newpo)) v = home();
+  if ((v === 'dash' && !P.dash) || (v === 'list' && !P.list) || ((v === 'pl' || v === 'plmr' || v === 'mfrv') && !P.profit) || (v === 'form' && !P.newpo)) v = home();
   if (v === 'form') { openForm(); return; }
   if (v === 'none') { $('app').innerHTML = '<div class="card center muted">You do not have access to any section yet. Please contact the Admin.</div>'; return; }
   VIEW = v; window.scrollTo(0, 0); FORM_SNAP = '';
   CUR_STATE = { v: v }; navPush(CUR_STATE);
-  var navV = (v === 'pl' || v === 'plmr' || v === 'crm' || v === 'reports') ? 'menu' : v;
+  var navV = (v === 'pl' || v === 'plmr' || v === 'crm' || v === 'reports' || v === 'mfrv' || v === 'notices') ? 'menu' : v;
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navV); });
   if (v === 'dash') renderDash(); else if (v === 'list') renderList(); else if (v === 'pl') renderPL('month');
-  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM(); else if (v === 'reports') renderReports();
+  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM(); else if (v === 'reports') renderReports(); else if (v === 'mfrv') renderMfr(); else if (v === 'notices') renderNotices();
 }
 
 function months() {
@@ -387,7 +389,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v20)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v22)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -769,17 +771,173 @@ function renderMenu() {
   if (P.profit) {
     h += item('pl', '💰', 'Profit & Loss', 'Month-wise sale, cost and profit');
     h += item('plmr', '👥', 'MR-wise Profit & Loss', 'Sale, cost and profit for each MR');
+    h += item('mfrv', '🏭', 'Bionial Lifesciences', 'POs given, purchase cost, sale, profit and status (any manufacturer)');
   }
   h += item('crm', '📞', 'CRM – Daily Calling', 'Customer list and daily call entries');
   h += item('reports', '📄', 'Reports (PDF)', 'Download sales, profit and calling reports as PDF');
+  h += item('notices', '🔔', USER.perm.admin ? 'Notices & Popups' : 'My Notifications', USER.perm.admin ? 'Send a popup message to staff / MRs' : 'Messages from Admin');
+  $('app').innerHTML = h;
+}
+
+/* ---------- NOTICES (Admin → staff) ---------- */
+var NA = null;
+function bellCount() { var c = $('bellc'); if (!c) return; c.textContent = NOTICES.length; c.style.display = NOTICES.length ? 'inline' : 'none'; }
+function noticeCard(o, full) {
+  var urg = o.type === 'Urgent';
+  return '<div class="card" style="padding:14px;margin-bottom:10px;border-left:5px solid ' + (urg ? '#c62828' : '#0a64aa') + '">' +
+    '<div style="display:flex;justify-content:space-between;gap:8px"><b style="color:' + (urg ? '#c62828' : '#1b3a5a') + '">' + (urg ? '🚨 ' : '📢 ') + esc(o.title) + '</b>' +
+    '<span class="muted" style="white-space:nowrap">' + dmy(o.sent.slice(0, 10)) + '</span></div>' +
+    '<div style="margin-top:6px;white-space:pre-wrap">' + esc(o.msg) + '</div>' +
+    '<div class="muted" style="margin-top:6px">From ' + esc(o.from) + (full ? ' → ' + esc(o.toName || o.to) : '') + (o.until ? ' • Until ' + dmy(o.until) : '') + '</div>' +
+    (full ? '<div class="muted" style="margin-top:4px">' + (o.active ? '🟢 Active' : '⚪ Stopped') + ' • Seen by: ' + (o.seen ? esc(o.seen) : 'nobody yet') + '</div>' +
+      (o.active ? '<div style="height:8px"></div><button class="btn ghost" onclick="stopNotice(' + o.row + ')">⏹ Stop showing this notice</button>' : '') : '') + '</div>';
+}
+function noticePopup() {
+  if (NOTICE_SHOWN || !NOTICES.length || $('finbox')) return;
+  NOTICE_SHOWN = true;
+  var d = document.createElement('div'); d.id = 'finbox';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.6);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML = '<div style="width:100%;max-width:440px;max-height:88vh;overflow:auto">' +
+    '<div style="color:#fff;font-weight:700;font-size:18px;margin-bottom:10px">🔔 Notice from Admin (' + NOTICES.length + ')</div>' +
+    NOTICES.map(function (o) { return noticeCard(o, false); }).join('') +
+    '<button class="btn g" onclick="closeFinal()">✔ OK, I have read it</button></div>';
+  document.body.appendChild(d);
+  api('noticeSeen', NOTICES.map(function (o) { return o.row; })).catch(function () {});
+}
+function renderNotices(force) {
+  $('title').textContent = 'Notifications';
+  var h = '<h2>My Notifications (' + NOTICES.length + ')</h2>' + (NOTICES.length ? NOTICES.map(function (o) { return noticeCard(o, false); }).join('') : '<div class="card center muted">No notifications right now.</div>');
+  if (!USER.perm.admin) { $('app').innerHTML = h; return; }
+  if (!NA || force) {
+    $('app').innerHTML = h + '<div class="card center muted">Loading admin panel…</div>';
+    api('noticeAdmin').then(function (d) { NA = d; if (VIEW === 'notices' && !$('finbox')) renderNotices(); }).catch(function (e) { toast(e.message, 4000); });
+    return;
+  }
+  h += '<h2>📢 Send Notice / Popup</h2><div class="card">' +
+    '<label style="margin-top:0">Send to</label><select id="n_to" onchange="NA.sel=this.value"><option value="ALL">All Staff &amp; MRs</option>' +
+    NA.users.map(function (u) { return '<option value="' + esc(u.email) + '"' + (NA.sel === u.email ? ' selected' : '') + '>' + esc(u.name) + ' (' + esc(u.role) + ')</option>'; }).join('') + '</select>' +
+    '<label>Quick message (fills the text from live data)</label><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    [['status', '🕒 Status update pending'], ['challan', '🚚 Challan / dispatch pending'], ['calls', '📞 Calling is low'], ['rate', '💰 Purchase rate pending']].map(function (t) {
+      return '<button class="btn ghost" style="width:auto;padding:8px 10px;font-size:13px" onclick="noticeTemplate(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>' +
+    '<label>Title *</label><input id="n_title">' +
+    '<label>Message *</label><textarea id="n_msg" style="min-height:140px"></textarea>' +
+    '<div class="grid2"><div><label>Type</label><select id="n_type"><option>Info</option><option>Urgent</option></select></div>' +
+    '<div><label>Show until</label><input id="n_until" type="date" value="' + addDays(3) + '"></div></div>' +
+    '<div class="muted" style="margin-top:6px">The popup opens every time the person opens the app, until this date (or until you stop it). They can also read it again under 🔔.</div>' +
+    '<div style="height:12px"></div><button class="btn g" onclick="sendNotice()">📢 Send Notice</button></div>';
+  h += '<h2>Sent Notices</h2>' + (NA.notices.length ? NA.notices.map(function (o) { return noticeCard(o, true); }).join('') : '<div class="card center muted">No notices sent yet.</div>');
+  $('app').innerHTML = h;
+}
+function noticeTemplate(t) {
+  var to = val('n_to'), u = NA.users.filter(function (x) { return x.email === to; })[0];
+  var mr = u && u.mr ? u.mr.toUpperCase() : '', who = u ? u.name : 'Team';
+  var L = POS.filter(function (p) { return !mr || String(p.mr || '').trim().toUpperCase() === mr; });
+  function cntSt(s) { return L.filter(function (p) { return (p.status || 'Order Received') === s; }); }
+  function brands(a) { return a.slice(0, 8).map(function (p) { return '• ' + p.brand + ' (' + p.party + ', ' + dmy(p.date) + ')'; }).join('\n') + (a.length > 8 ? '\n…and ' + (a.length - 8) + ' more' : ''); }
+  var title = '', msg = '';
+  if (t === 'status') {
+    var a1 = cntSt('Order Received'), a2 = cntSt('PO Placed to Mfr - Design Pending'), a3 = cntSt('PO Placed to Mfr - Design Approved');
+    title = 'Please update PO status';
+    msg = 'Dear ' + who + ',\nPlease check and update the status of these POs today:\n- Order Received: ' + a1.length + '\n- Design Pending: ' + a2.length + '\n- Design Approved: ' + a3.length +
+      (a2.length ? '\n\nDesign pending:\n' + brands(a2) : '');
+  } else if (t === 'challan') {
+    var c1 = cntSt('Challan Generated'), c2 = cntSt('Goods Ready - Dispatch Pending');
+    title = 'Dispatch pending';
+    msg = 'Dear ' + who + ',\n' + c1.length + ' POs have Challan Generated and ' + c2.length + ' POs are Goods Ready but not dispatched. Please follow up and update the status after dispatch.' +
+      (c1.concat(c2).length ? '\n\n' + brands(c1.concat(c2)) : '');
+  } else if (t === 'rate') {
+    var r1 = L.filter(function (p) { return !inactive(p) && (p.pur === '' || p.pur == null); });
+    title = 'Purchase rate pending';
+    msg = 'Dear ' + who + ',\nPurchase rate is pending in ' + r1.length + ' POs. Please share the manufacturer rates.' + (r1.length ? '\n\n' + brands(r1) : '');
+  } else {
+    title = 'Please increase customer calling';
+    msg = 'Dear ' + who + ',\nYour customer calling is low. Please call your pending customers today:\n- Follow-ups due\n- Not Answered customers (recall)\n- Customers not called for 30+ days\n\nOpen Menu → CRM → Pending to see the list.';
+    if (CRM) {
+      var cs = CRM.customers.filter(function (c) { return !mr || String(c.mr).toUpperCase() === mr; });
+      var tod = CRM.calls.filter(function (k) { return k.time.slice(0, 10) === CRM.today && (!mr || String(k.mr).toUpperCase() === mr); }).length;
+      msg = 'Dear ' + who + ',\nYour customer calling is low (calls today: ' + tod + ').\nPlease call your pending customers today:\n- Recall pending (Not Answered): ' + cs.filter(isRecall).length +
+        '\n- Not called for 30+ days: ' + cs.filter(function (c) { var d = daysSince(c.lastCall); return c.lead !== 'Not Interested' && (d === null || d >= 30); }).length + '\n\nOpen Menu → CRM → Pending to see the list.';
+    }
+  }
+  $('n_title').value = title; $('n_msg').value = msg;
+}
+function sendNotice() {
+  var n = { to: val('n_to'), title: val('n_title'), msg: $('n_msg').value.trim(), type: val('n_type'), until: val('n_until') };
+  if (!n.title || !n.msg) { toast('Please fill the title and message'); return; }
+  busy(true);
+  api('noticeSend', n).then(function (o) {
+    busy(false); NA.notices.unshift(o);
+    if (o.to === 'ALL' || o.to === USER.email) { NOTICES.unshift(o); bellCount(); }
+    toast('Notice sent ✔ It will pop up when ' + (o.toName || 'staff') + ' opens the app'); renderNotices();
+  }).catch(function (e) { busy(false); toast(e.message, 4000); });
+}
+function stopNotice(row) {
+  if (!confirm('Stop showing this notice?')) return;
+  busy(true);
+  api('noticeStop', row).then(function () {
+    busy(false); NA.notices.forEach(function (o) { if (o.row === row) o.active = false; });
+    NOTICES = NOTICES.filter(function (o) { return o.row !== row; }); bellCount(); renderNotices();
+  }).catch(function (e) { busy(false); toast(e.message, 4000); });
+}
+
+/* ---------- MANUFACTURER VIEW (Bionial Lifesciences by default) ---------- */
+var MV = { mfr: 'Bionial Lifesciences' };
+function mfrPOs() { var u = MV.mfr.toUpperCase(); return byMonth(POS).filter(function (p) { return String(p.mfr || '').toUpperCase() === u; }); }
+function mfrAgg(list, keyFn) {
+  var g = {};
+  list.forEach(function (p) {
+    var k = keyFn(p); if (!g[k]) g[k] = { pos: 0, act: 0, sale: 0, rp: 0, cost: 0, sk: 0, profit: 0, pend: 0, gross: 0 };
+    var a = g[k]; a.pos++; a.gross += gross(p);
+    if (inactive(p)) return;
+    a.act++; a.sale += n(p.sale);
+    if (p.status !== 'Dispatched') a.pend++;
+    if (p.pur !== '' && p.pur !== null && p.pur !== undefined) { a.rp++; a.cost += n(p.cost); a.sk += n(p.sale); a.profit += n(p.profit); }
+  });
+  return g;
+}
+function pct(a) { return a.cost ? (a.profit / a.cost * 100).toFixed(1) + '%' : '—'; }
+function renderMfr() {
+  if (!USER.perm.profit) { go(home()); return; }
+  $('title').textContent = MV.mfr;
+  var L = mfrPOs(), T = mfrAgg(L, function () { return 'T'; }).T || { pos: 0, act: 0, sale: 0, rp: 0, cost: 0, sk: 0, profit: 0, pend: 0, gross: 0 };
+  var mfrs = uniq('mfr');
+  var h = '<div class="filters"><select onchange="MV.mfr=this.value;go(VIEW)">' + mfrs.map(function (m) { return '<option' + (MV.mfr === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="filters">' + monthSelect('fmv') + '<button class="btn ghost" style="width:auto" onclick="refresh()">↻</button></div>' + periodNote();
+  h += '<div class="kpis">' + kpi('POs Given', cnt(T.pos), 'hero', '📦') + kpi('Purchase Value (PO amount)', money(T.cost), 'hero', '🏭') +
+    kpi('Our Sale Value', money(T.sale), 'good', '₹') + kpi('Profit', money(T.profit), T.profit < 0 ? 'warn' : 'good', '📈') +
+    kpi('Profit % (on cost)', pct(T)) + kpi('Pending (not dispatched)', cnt(T.pend), T.pend ? 'warn' : '', '🕒') +
+    kpi('Purchase Rate Pending', cnt(T.act - T.rp), (T.act - T.rp) ? 'warn' : '', '⚠️') + kpi('Cancelled / Hold', cnt(T.pos - T.act), '', '⛔') + '</div>';
+  if (T.act - T.rp) h += '<div class="muted" style="margin:-4px 0 10px">Purchase value and profit include only POs with a purchase rate. ' + (T.act - T.rp) + ' POs (sale ' + money(T.sale - T.sk) + ') still need a purchase rate.</div>';
+  var gs = mfrAgg(L, function (p) { return p.status || 'Order Received'; });
+  h += '<h2>Status-wise</h2><div class="card tbl"><table><tr><th>Status</th><th>POs</th><th>Purchase</th><th>Sale</th></tr>' +
+    LISTS.statuses.filter(function (k) { return gs[k]; }).map(function (k) {
+      var a = gs[k], off = k.indexOf('Cancelled') === 0 || k === 'PO On Hold';
+      return '<tr onclick="F.status=\'' + esc(k) + '\';F.q=\'' + esc(MV.mfr) + '\';F.mr=\'ALL\';go(\'list\')"><td>' + badge(k) + '</td><td>' + a.pos + '</td><td>' + (off ? '—' : money(a.cost)) + '</td><td>' + (off ? '<span class="muted">' + money(a.gross) + ' (not counted)</span>' : money(a.sale)) + '</td></tr>';
+    }).join('') + '</table></div>';
+  function tbl(title, g, keys, lab) {
+    return '<h2>' + title + '</h2><div class="card tbl"><table><tr><th>' + title.split('-')[0] + '</th><th>POs</th><th>Purchase</th><th>Sale</th><th>Profit</th><th>%</th></tr>' +
+      keys.map(function (k) { var a = g[k]; return '<tr><td>' + lab(k) + '</td><td>' + a.pos + '</td><td>' + money(a.cost) + '</td><td>' + money(a.sale) + '</td><td style="color:' + (a.profit < 0 ? '#c62828' : '#1e6b2d') + ';font-weight:700">' + money(a.profit) + '</td><td>' + pct(a) + '</td></tr>'; }).join('') +
+      '<tr><td><b>TOTAL</b></td><td><b>' + T.pos + '</b></td><td><b>' + money(T.cost) + '</b></td><td><b>' + money(T.sale) + '</b></td><td><b>' + money(T.profit) + '</b></td><td><b>' + pct(T) + '</b></td></tr></table></div>';
+  }
+  var gm = mfrAgg(L, function (p) { return monthKey(p.date); });
+  h += tbl('Month-wise', gm, Object.keys(gm).sort().reverse(), monthName);
+  var gd = mfrAgg(L, function (p) { return p.date || ''; });
+  h += tbl('Date-wise', gd, Object.keys(gd).sort().reverse(), function (k) { return k ? dmy(k) : 'No Date'; });
+  h += '<h2>POs (' + L.length + ')</h2>' + L.slice().sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; }).slice(0, 150).map(function (p) {
+    return '<div class="card" style="padding:12px 14px;margin-bottom:8px" onclick="openPO(' + p.row + ')"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(p.brand) + '</b><span>' + saleShow(p) + '</span></div>' +
+      '<div class="muted">' + dmy(p.date) + ' • ' + esc(p.party) + ' • Qty ' + cnt(blankV(p.fqty) ? p.qty : p.fqty) + ' • Purchase ' + (p.pur === '' || p.pur == null ? '<span style="color:#d96600">pending</span>' : n(p.pur)) + ' • Sale ' + n(p.rate) +
+      (p.profit !== '' && p.profit != null && !inactive(p) ? ' • Profit <b style="color:' + (n(p.profit) < 0 ? '#c62828' : '#1e6b2d') + '">' + money(p.profit) + '</b>' : '') + '</div>' + badge(p.status) + '</div>';
+  }).join('');
+  h += '<div style="height:10px"></div><button class="btn g" onclick="RF.type=\'mfrrep\';makeReport()">⬇️ Download ' + esc(MV.mfr) + ' Report (PDF)</button>';
   $('app').innerHTML = h;
 }
 
 /* ---------- REPORTS (PDF) ---------- */
-var RF = { type: 'mr', mr: 'ALL' };
+var RF = { type: 'mr', mr: 'ALL', st: 'ALL', cat: 'ALL', mfr: 'ALL', party: 'ALL' };
+function ownOnly() { return !USER.perm.admin && !!USER.mr; }
 function reportTypes() {
   var t = [['mr', '👥 MR-wise Sales Report'], ['month', '🗓️ Month-wise Sales Report'], ['date', '📅 Date-wise Sales Report'],
-    ['party', '🏢 Party-wise Sales Report'], ['po', '📋 PO List Report (all POs)'], ['status', '📦 Status-wise Report']];
+    ['party', '🏢 Party-wise Sales Report'], ['po', '📋 PO List Report (short)'], ['podet', '🧾 PO Full Details Report'], ['status', '📦 Status-wise Report']];
   if (USER.perm.profit) t.push(['pl', '💰 Profit & Loss Report (Month + MR)']);
   t.push(['calls', '📞 Customer Calling Report (CRM)']);
   return t;
@@ -790,11 +948,30 @@ function renderReports() {
   var h = '<div class="card"><label style="margin-top:0">Report</label><select onchange="RF.type=this.value">' +
     reportTypes().map(function (t) { return '<option value="' + t[0] + '"' + (RF.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select>' +
     '<label>Period</label><div class="filters" style="margin:0">' + monthSelect('frp') + '</div><div class="muted" style="margin-top:8px">📅 ' + periodLabel() + '</div>' +
-    (USER.role !== 'MR' ? '<label>MR</label><select onchange="RF.mr=this.value"><option value="ALL">All MRs</option>' +
+    (!ownOnly() && USER.role !== 'MR' ? '<label>MR</label><select onchange="RF.mr=this.value"><option value="ALL">All MRs</option>' +
       mrs.map(function (m) { return '<option' + (RF.mr === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>' : '') +
+    '<div class="muted" style="margin-top:14px;font-weight:700;color:#1b3a5a">Filters (optional)</div>' +
+    '<label>Status</label><select onchange="RF.st=this.value">' + [['ALL', 'All Status'], ['ACTIVE', 'All Active (not Cancelled / Hold)'], ['PENDING', 'All Pending (not Dispatched, Cancelled, Hold)']]
+      .concat(LISTS.statuses.map(function (x) { return [x, x]; })).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (RF.st === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
+    '<label>Category</label>' + optSel('cat', LISTS.category || [], 'All Categories') +
+    '<label>Manufacturer</label>' + optSel('mfr', uniq('mfr'), 'All Manufacturers') +
+    '<label>Party</label>' + optSel('party', uniq('party'), 'All Parties') +
     '<div style="height:14px"></div><button class="btn g" onclick="makeReport()">⬇️ Download PDF</button>' +
     '<div class="muted" style="margin-top:10px">Cancelled and On Hold POs are not counted in sale value (they are shown separately in the PO List and Status reports).</div></div>';
   $('app').innerHTML = h;
+}
+function uniq(k) { var o = {}; POS.forEach(function (p) { if (p[k]) o[p[k]] = 1; }); return Object.keys(o).sort(); }
+function optSel(k, arr, all) {
+  return '<select onchange="RF.' + k + '=this.value"><option value="ALL">' + all + '</option>' +
+    arr.map(function (v) { return '<option' + (RF[k] === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select>';
+}
+function filterText() {
+  var f = [];
+  if (RF.st !== 'ALL') f.push('Status: ' + (RF.st === 'ACTIVE' ? 'Active' : RF.st === 'PENDING' ? 'Pending' : RF.st));
+  if (RF.cat !== 'ALL') f.push('Category: ' + RF.cat);
+  if (RF.mfr !== 'ALL') f.push('Mfr: ' + RF.mfr);
+  if (RF.party !== 'ALL') f.push('Party: ' + RF.party);
+  return f.join('  |  ');
 }
 function loadScript(src) {
   return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = function () { rej(new Error('Could not load the PDF tool. Please check the internet.')); }; document.head.appendChild(sc); });
@@ -819,7 +996,18 @@ var CO_ADDR = '456, Sector 82, JLPL Industrial Area, Sahibzada Ajit Singh Nagar,
 var CO_CONTACT = 'Ph: +91 99820 15750  |  cellartgenlab@gmail.com  |  cellartgen.in';
 function rs(v) { return 'Rs. ' + Math.round(n(v)).toLocaleString('en-IN'); }
 function repPOs() {
-  return byMonth(POS).filter(function (p) { return RF.mr === 'ALL' || USER.role === 'MR' || mrKey(p) === RF.mr; });
+  return byMonth(POS).filter(function (p) {
+    if (ownOnly()) { if (String(p.mr || '').toUpperCase() !== USER.mr.toUpperCase()) return false; }
+    else if (RF.mr !== 'ALL' && USER.role !== 'MR' && mrKey(p) !== RF.mr) return false;
+    var s = p.status || 'Order Received';
+    if (RF.st === 'ACTIVE' && inactive(p)) return false;
+    if (RF.st === 'PENDING' && (inactive(p) || s === 'Dispatched')) return false;
+    if (RF.st !== 'ALL' && RF.st !== 'ACTIVE' && RF.st !== 'PENDING' && s !== RF.st) return false;
+    if (RF.cat !== 'ALL' && p.category !== RF.cat) return false;
+    if (RF.mfr !== 'ALL' && p.mfr !== RF.mfr) return false;
+    if (RF.party !== 'ALL' && p.party !== RF.party) return false;
+    return true;
+  });
 }
 function groupSales(list, keyFn) {
   var g = {};
@@ -860,11 +1048,13 @@ function makeReport() {
     .catch(function (e) { busy(false); toast(e.message, 4500); });
 }
 function buildPdf() {
-  var J = window.jspdf.jsPDF, wide = RF.type === 'po' || RF.type === 'calls';
+  var J = window.jspdf.jsPDF, wide = RF.type === 'po' || RF.type === 'podet' || RF.type === 'calls' || RF.type === 'mfrrep';
   var doc = new J({ orientation: wide ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
   var W = doc.internal.pageSize.getWidth();
-  var title = (reportTypes().filter(function (t) { return t[0] === RF.type; })[0] || ['', 'Report'])[1].replace(/^[^A-Za-z]+/, '');
-  var mrTxt = USER.role === 'MR' ? 'MR: ' + USER.mr : (RF.mr === 'ALL' ? 'All MRs' : 'MR: ' + RF.mr);
+  var title = RF.type === 'mfrrep' ? MV.mfr + ' – Manufacturer Report' : (reportTypes().filter(function (t) { return t[0] === RF.type; })[0] || ['', 'Report'])[1].replace(/^[^A-Za-z]+/, '');
+  var mrTxt = (USER.role === 'MR' || ownOnly()) ? 'MR: ' + USER.mr : (RF.mr === 'ALL' ? 'All MRs' : 'MR: ' + RF.mr);
+  var ftxt = (RF.type === 'calls' || RF.type === 'mfrrep') ? '' : filterText();
+  if (RF.type === 'mfrrep') mrTxt = 'Manufacturer: ' + MV.mfr;
   function head() {
     var x = 10;
     if (LOGO) { var lh = 14, lw = Math.min(55, lh * LOGO.w / LOGO.h); lh = lw * LOGO.h / LOGO.w; try { doc.addImage(LOGO.url, 'PNG', 10, 5 + (14 - lh) / 2, lw, lh); x = 14 + lw; } catch (e) {} }
@@ -876,14 +1066,16 @@ function buildPdf() {
     doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.text(title, 13, 29.8);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
     doc.text('Period: ' + periodLabel() + '  |  ' + mrTxt + '  |  Generated: ' + dmy(today()) + ' by ' + USER.name, W - 13, 29.8, { align: 'right' });
+    if (ftxt) { doc.setTextColor(10, 100, 170); doc.setFontSize(7.5); doc.setFont('helvetica', 'bold'); doc.text('Filter: ' + ftxt, 10, 37); doc.setFont('helvetica', 'normal'); }
     doc.setTextColor(30, 30, 30);
   }
-  var y = 39, opts = { theme: 'grid', styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [27, 58, 90] },
-    margin: { top: 39, left: 10, right: 10 }, didDrawPage: function () { head(); },
+  var top = ftxt ? 41 : 37;
+  var y = top + 2, opts = { theme: 'grid', styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [27, 58, 90] },
+    margin: { top: top + 2, left: 10, right: 10 }, didDrawPage: function () { head(); },
     didParseCell: function (d) { if (d.section === 'body' && d.row.raw && d.row.raw[0] === 'TOTAL') { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [234, 244, 252]; } } };
   function table(h, body, extra) { doc.autoTable(Object.assign({}, opts, { startY: y, head: [h], body: body }, extra || {})); y = doc.lastAutoTable.finalY + 8; }
-  function sub(t) { if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage(); head(); y = 39; } doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(t, 10, y); doc.setFont('helvetica', 'normal'); y += 3; }
-  var L = repPOs(), SH = ['POs', 'Cancel/Hold', 'Dispatched', 'Qty', 'Sale Value', 'Advance', 'Balance'];
+  function sub(t) { if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage(); head(); y = top + 2; } doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(t, 10, y); doc.setFont('helvetica', 'normal'); y += 3; }
+  var L = RF.type === 'mfrrep' ? mfrPOs() : repPOs(), SH = ['POs', 'Cancel/Hold', 'Dispatched', 'Qty', 'Sale Value', 'Advance', 'Balance'];
   head();
   if (RF.type === 'mr') {
     var g = groupSales(L, mrKey);
@@ -912,6 +1104,53 @@ function buildPdf() {
     var ts = 0, ta = 0; L.forEach(function (p) { if (!inactive(p)) { ts += n(p.sale); ta += n(p.adv); } });
     rowsP.push(['TOTAL', '', L.length + ' POs', '', '', '', '', '', rs(ts), rs(ta), rs(ts - ta)]);
     table(['S.N', 'Date', 'Party', 'Brand', 'MR', 'Status', 'Qty', 'Rate', 'Sale Value', 'Advance', 'Balance'], rowsP, { styles: { fontSize: 7, cellPadding: 1.2 } });
+  } else if (RF.type === 'podet') {
+    var prof = USER.perm.profit;
+    var hdr = ['S.N / Date', 'Party / MR', 'Brand / Category', 'Composition', 'Packing / Carton / Foil', 'Manufacturer', 'Status', 'Qty', 'Rate', 'Cyl / Inv', 'Sale / Adv / Bal', 'Contact', 'Remarks'];
+    if (prof) hdr.splice(9, 0, 'Pur. Rate');
+    var rowsD = L.slice().sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; }).map(function (p) {
+      var off = inactive(p), fq = !blankV(p.fqty);
+      var r = [p.sn + '\n' + dmy(p.date), (p.party || '') + '\n' + mrKey(p), (p.brand || '') + (p.category ? '\n' + p.category : ''), p.comp || '',
+        [p.packing, p.carton, p.foil].filter(String).join('\n'), p.mfr || '', (p.status || 'Order Received') + (p.mfrMail ? '\nPO mailed to Mfr' : ''),
+        n(p.qty).toLocaleString('en-IN') + (fq ? '\nFinal: ' + n(p.fqty).toLocaleString('en-IN') : ''), String(n(p.rate)),
+        rs(blankV(p.fcyl) ? p.cyl : p.fcyl) + '\n' + rs(blankV(p.finv) ? p.inv : p.finv),
+        off ? 'Not counted\n(' + rs(gross(p)) + ')' : rs(p.sale) + '\nAdv ' + rs(p.adv) + '\nBal ' + rs(n(p.sale) - n(p.adv)),
+        [p.mobile, p.email].filter(String).join('\n'), p.remark || ''];
+      if (prof) r.splice(9, 0, p.pur === '' || p.pur == null ? 'Pending' : String(n(p.pur)));
+      return r;
+    });
+    var ts2 = 0, ta2 = 0; L.forEach(function (p) { if (!inactive(p)) { ts2 += n(p.sale); ta2 += n(p.adv); } });
+    var tr = ['TOTAL', L.length + ' POs', '', '', '', '', '', '', '', '', 'Sale ' + rs(ts2) + '\nAdv ' + rs(ta2) + '\nBal ' + rs(ts2 - ta2), '', ''];
+    if (prof) tr.splice(9, 0, '');
+    rowsD.push(tr);
+    var cs = { 3: { cellWidth: prof ? 38 : 42 }, 12: { cellWidth: 26 } };
+    if (prof) cs = { 3: { cellWidth: 36 }, 13: { cellWidth: 24 } };
+    table(hdr, rowsD, { styles: { fontSize: 6.3, cellPadding: 1, valign: 'top' }, headStyles: { fillColor: [27, 58, 90], fontSize: 6.5 }, columnStyles: cs });
+    if (!L.length) { doc.setFontSize(10); doc.text('No POs match these filters.', 10, y); }
+  } else if (RF.type === 'mfrrep') {
+    var T2 = mfrAgg(L, function () { return 'T'; }).T || { pos: 0, act: 0, sale: 0, rp: 0, cost: 0, sk: 0, profit: 0, pend: 0, gross: 0 };
+    sub('Summary');
+    table(['POs Given', 'Active POs', 'Cancelled / Hold', 'Pending (not dispatched)', 'Purchase Value', 'Our Sale Value', 'Profit', 'Profit %', 'Rate Pending POs'],
+      [[T2.pos, T2.act, T2.pos - T2.act, T2.pend, rs(T2.cost), rs(T2.sale), rs(T2.profit), T2.cost ? (T2.profit / T2.cost * 100).toFixed(1) + '%' : '-', T2.act - T2.rp]]);
+    var MH = ['POs', 'Purchase Value', 'Sale Value', 'Profit', 'Profit %'];
+    function mrow(g, keys, lab) {
+      var b = keys.map(function (k) { var a = g[k]; return [lab(k), a.pos, rs(a.cost), rs(a.sale), rs(a.profit), a.cost ? (a.profit / a.cost * 100).toFixed(1) + '%' : '-']; });
+      b.push(['TOTAL', T2.pos, rs(T2.cost), rs(T2.sale), rs(T2.profit), T2.cost ? (T2.profit / T2.cost * 100).toFixed(1) + '%' : '-']); return b;
+    }
+    var s1 = mfrAgg(L, function (p) { return p.status || 'Order Received'; });
+    sub('Status-wise'); table(['Status', 'POs', 'Purchase Value', 'Sale Value (counted)', 'Order Value (all)'], LISTS.statuses.filter(function (k) { return s1[k]; }).map(function (k) { var a = s1[k]; return [k, a.pos, rs(a.cost), rs(a.sale), rs(a.gross)]; }));
+    var m1 = mfrAgg(L, function (p) { return monthKey(p.date); });
+    sub('Month-wise'); table(['Month'].concat(MH), mrow(m1, Object.keys(m1).sort(), monthName));
+    var d1 = mfrAgg(L, function (p) { return p.date || ''; });
+    sub('Date-wise'); table(['Date'].concat(MH), mrow(d1, Object.keys(d1).sort(), function (k) { return k ? dmy(k) : 'No Date'; }));
+    sub('PO Details');
+    table(['S.N', 'Date', 'Party', 'Brand', 'Status', 'Qty', 'Purchase Rate', 'Purchase Value', 'Sale Rate', 'Sale Value', 'Profit'],
+      L.slice().sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; }).map(function (p) {
+        var off = inactive(p);
+        return [p.sn, dmy(p.date), p.party, p.brand, p.status || 'Order Received', n(blankV(p.fqty) ? p.qty : p.fqty).toLocaleString('en-IN'),
+          p.pur === '' || p.pur == null ? 'Pending' : String(n(p.pur)), off || p.cost === '' || p.cost == null ? '-' : rs(p.cost), String(n(p.rate)),
+          off ? 'Not counted' : rs(p.sale), off || p.profit === '' || p.profit == null ? '-' : rs(p.profit)];
+      }), { styles: { fontSize: 7, cellPadding: 1.2 } });
   } else if (RF.type === 'pl') {
     var PH = ['POs', 'Sale Value', 'POs with Rate', 'Sale (Rate Known)', 'Cost', 'Profit', 'Profit %'];
     var g1 = groupSales(L, function (p) { return monthKey(p.date); });
@@ -921,7 +1160,7 @@ function buildPdf() {
     doc.setFontSize(8); doc.text('Profit is calculated only for POs with a purchase rate. Cancelled and On Hold POs are not counted.', 10, y);
   } else if (RF.type === 'calls') {
     var cust = {}; CRM.customers.forEach(function (c) { cust[c.id] = c; });
-    var ks = CRM.calls.filter(function (k) { return inPeriod(k.time) && (RF.mr === 'ALL' || USER.role === 'MR' || (k.mr || '') === RF.mr); });
+    var ks = CRM.calls.filter(function (k) { return inPeriod(k.time) && (RF.mr === 'ALL' || USER.role === 'MR' || ownOnly() || (k.mr || '') === RF.mr); });
     var bm = {};
     ks.forEach(function (k) { var m = k.mr || '-'; if (!bm[m]) bm[m] = { t: 0, c: 0, na: 0, cust: {} }; bm[m].t++; if (k.result === 'Connected') bm[m].c++; else if (NO_ANSWER.indexOf(k.result) !== -1) bm[m].na++; bm[m].cust[k.id] = 1; });
     var T = { t: 0, c: 0, na: 0, u: 0 };
