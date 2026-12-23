@@ -183,7 +183,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v23)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v24)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -366,6 +366,8 @@ function renderDash() {
     kpi('Parties', cnt(Object.keys(parties).length), '', '🏢') + kpi('Total Qty', cnt(qty), '', '📊') + '</div>';
   var late = POS.filter(isLate).length;
   if (late && USER.perm.list) h += '<div class="card" style="background:#ffe3e3;color:#c62828;font-weight:700;cursor:pointer" onclick="DV.mode=\'late\';DV.mfr=\'ALL\';go(\'delay\')">⚠️ ' + late + (late === 1 ? ' PO is' : ' POs are') + ' pending with manufacturers for more than ' + DELAY_DAYS + ' days ›</div>';
+  var nod = POS.filter(noDate).length;
+  if (nod && USER.perm.list && canRemind()) h += '<div class="card" style="background:#fff4e0;color:#8a4b00;font-weight:700;cursor:pointer" onclick="DV.mode=\'nodate\';DV.mfr=\'ALL\';go(\'delay\')">📅 ' + nod + (nod === 1 ? ' old PO has' : ' old POs have') + ' no placed date. Tap to add ›</div>';
   h += '<h2>PO Status</h2><div class="card">';
   LISTS.statuses.forEach(function (s) {
     if (!st[s]) return;
@@ -391,7 +393,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v23)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v24)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -889,15 +891,16 @@ var DELAY_DAYS = 45, DV = { mode: 'late', mfr: 'ALL' }, DG = [];
 var MFR_ST = ['PO Placed to Mfr - Design Pending', 'PO Placed to Mfr - Design Approved', 'Goods Ready - Dispatch Pending', 'Challan Generated'];
 function daysFrom(d, to) { if (!d) return null; return Math.round((Date.parse((to || today()) + 'T00:00:00Z') - Date.parse(d.slice(0, 10) + 'T00:00:00Z')) / 86400000); }
 function withMfr(p) { return MFR_ST.indexOf(p.status) !== -1; }
-function poAge(p) { return daysFrom(p.placed || p.date); } // PO date is used only when the placed date was never saved
+function poAge(p) { return daysFrom(p.placed); } // no placed date = days are not counted
+function noDate(p) { return withMfr(p) && !p.placed; }
 function isLate(p) { var d = poAge(p); return withMfr(p) && d !== null && d > DELAY_DAYS; }
 function canRemind() { return USER.perm.admin || USER.perm.status || USER.perm.edit; }
 function dayWord(d) { return d === 0 ? 'today' : d === 1 ? '1 day' : d + ' days'; }
 function dayTag(p) {
   if (!withMfr(p)) return '';
-  var d = poAge(p); if (d === null) return '';
+  var d = poAge(p); if (d === null) return ' <span class="badge" style="background:#eef1f5;color:#5b6b7c">📅 Placed date not added</span>';
   var c = d > DELAY_DAYS ? ['#ffe3e3', '#c62828'] : d >= 30 ? ['#fff4e0', '#8a4b00'] : ['#e3f6e5', '#1e6b2d'];
-  return ' <span class="badge" style="background:' + c[0] + ';color:' + c[1] + '">⏱ ' + dayWord(d) + (p.placed ? '' : ' (PO date)') + '</span>' +
+  return ' <span class="badge" style="background:' + c[0] + ';color:' + c[1] + '">⏱ ' + dayWord(d) + '</span>' +
     (p.designOk ? ' <span class="badge" style="background:#eaf4fc;color:#0a64aa">🎨 ' + dayWord(daysFrom(p.designOk)) + '</span>' : '');
 }
 function mfrDatesCard(p) {
@@ -907,9 +910,9 @@ function mfrDatesCard(p) {
     return '<div><div class="k">' + k + '</div><div class="v">' + (d ? dmy(d) + (act ? '<br><b>' + (daysFrom(d) === 0 ? 'Today' : dayWord(daysFrom(d)) + ' ago') + '</b>' : '') : '<span class="muted">Not saved</span>') + '</div></div>';
   }
   var h = '<div class="card"><label style="margin-top:0">⏱ Manufacturer Timeline</label>';
-  if (isLate(p)) h += '<div class="sale" style="background:#ffe3e3;color:#c62828;margin-bottom:10px">Delayed: ' + poAge(p) + ' days since the ' + (p.placed ? 'PO was placed' : 'PO date') + ' (limit ' + DELAY_DAYS + ' days)</div>';
+  if (isLate(p)) h += '<div class="sale" style="background:#ffe3e3;color:#c62828;margin-bottom:10px">Delayed: ' + poAge(p) + ' days since the PO was placed (limit ' + DELAY_DAYS + ' days)</div>';
   h += '<div class="det grid2">' + f('PO Placed to Mfr', p.placed) + f('Design Approved', p.designOk) + f('Challan Generated', p.challanOn) + f('Dispatched', p.dispOn) + '</div>';
-  if (act && !p.placed) h += '<div class="muted" style="margin-top:6px">The placed date of this PO was not saved, so days are counted from the PO date (' + dmy(p.date) + ', ' + dayWord(daysFrom(p.date)) + ').</div>';
+  if (act && !p.placed) h += '<div class="muted" style="margin-top:6px">The date this PO was given to the manufacturer is not added yet. Days will be counted after you add it.</div>';
   if (p.status === 'Dispatched' && p.placed && p.dispOn) h += '<div class="muted" style="margin-top:6px">Total time from PO placed to dispatch: <b>' + dayWord(daysFrom(p.placed, p.dispOn)) + '</b></div>';
   var needA = !p.placed, needB = !p.designOk && p.status !== MFR_ST[0];
   if (act && canRemind() && (needA || needB)) h += '<div class="grid2">' +
@@ -918,7 +921,7 @@ function mfrDatesCard(p) {
     '</div><div style="height:10px"></div><button class="btn ghost" onclick="saveMfrDates(' + p.row + ')">💾 Save Missing Dates (one time only)</button>';
   if (act && canRemind()) {
     if (!p.mfr) h += '<div class="muted" style="margin-top:10px">Manufacturer is not filled in this PO.</div>';
-    else h += '<label style="margin-top:14px">Tell ' + esc(p.mfr) + ' how many days have passed</label>' + remindBtns(p.mfr, [p]);
+    else if (p.placed) h += '<label style="margin-top:14px">Tell ' + esc(p.mfr) + ' how many days have passed</label>' + remindBtns(p.mfr, [p]);
   }
   if (p.reminders) h += '<div class="muted" style="margin-top:8px">Reminders emailed:<br>' + esc(p.reminders).replace(/\n/g, '<br>') + '</div>';
   return h + '</div>';
@@ -934,7 +937,7 @@ function remindText(g) {
   return 'Dear Team ' + g.mfr + ',\n\n' + (one ? 'The following PO is' : 'The following ' + g.list.length + ' POs are') + ' pending with you:\n\n' +
     g.list.map(function (p, i) {
       return (one ? '' : (i + 1) + '. ') + '*' + p.brand + '* (PO-' + (p.sn || p.row) + '), Qty ' + cnt(blankV(p.fqty) ? p.qty : p.fqty) + '\n' +
-        (p.placed ? 'PO placed: ' + dd(p.placed) : 'PO date: ' + dd(p.date)) + (p.designOk ? '\nDesign approved: ' + dd(p.designOk) : '') +
+        'PO placed: ' + dd(p.placed) + (p.designOk ? '\nDesign approved: ' + dd(p.designOk) : '') +
         '\nStatus: ' + p.status.replace('PO Placed to Mfr - ', '');
     }).join('\n\n') +
     '\n\nKindly share the current status and the expected dispatch date' + (one ? '.' : ' of each PO.') + '\n\nRegards,\nCellartgen Lab Pvt. Ltd.';
@@ -961,27 +964,55 @@ function saveMfrDates(row) {
   api('setMfrDates', row, a, b).then(function (np) { replacePO(np); busy(false); toast('Dates saved ✔'); openPO(row); })
     .catch(function (e) { busy(false); toast(e.message, 5000); });
 }
+function dateBoxes(p) {
+  if (DV.mode !== 'nodate' || !canRemind()) return '';
+  function b(c, t) { return '<div><label>' + t + '</label><input class="' + c + '" data-row="' + p.row + '" type="date" max="' + today() + '"></div>'; }
+  return '<div class="grid2" onclick="event.stopPropagation()" style="margin-top:6px">' + b('bd_p', 'Given to mfr on') + (!p.designOk && p.status !== MFR_ST[0] ? b('bd_d', 'Design approved on') : '') + '</div>';
+}
+function saveBulkDates() {
+  var m = {};
+  document.querySelectorAll('.bd_p,.bd_d').forEach(function (e) {
+    if (!e.value) return;
+    var r = e.dataset.row; m[r] = m[r] || { row: Number(r), placed: '', designOk: '' };
+    m[r][e.className === 'bd_p' ? 'placed' : 'designOk'] = e.value;
+  });
+  var items = Object.keys(m).map(function (r) { return m[r]; });
+  if (!items.length) { toast('Please select a date for at least one PO'); return; }
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i], bad = it.placed > today() || it.designOk > today() ? 'date cannot be in the future' : it.placed && it.designOk && it.designOk < it.placed ? 'design approved date is before the placed date' : '';
+    if (bad) { toast(findPO(it.row).brand + ': ' + bad, 5000); return; }
+  }
+  if (!confirm('Save dates for ' + items.length + (items.length === 1 ? ' PO' : ' POs') + '? Once saved, they cannot be changed in the app.')) return;
+  busy(true);
+  api('setMfrDatesBulk', items).then(function (r) {
+    r.saved.forEach(replacePO); busy(false); renderDelay();
+    toast(r.saved.length + ' saved ✔' + (r.errors.length ? ' • ' + r.errors.length + ' not saved: ' + (findPO(r.errors[0].row) || {}).brand + ' - ' + r.errors[0].message : ''), r.errors.length ? 7000 : 3000);
+  }).catch(function (e) { busy(false); toast(e.message, 5000); });
+}
 function renderDelay() {
-  $('title').textContent = 'Mfr Follow-up'; DG = [];
+  $('title').textContent = 'Follow-up'; DG = [];
   var all = POS.filter(withMfr), late = all.filter(isLate), names = {};
   all.forEach(function (p) { if (p.mfr) names[p.mfr.toUpperCase()] = names[p.mfr.toUpperCase()] || p.mfr; });
   if (DV.mfr !== 'ALL' && !names[DV.mfr]) DV.mfr = 'ALL';
-  var L = (DV.mode === 'late' ? late : all).filter(function (p) { return DV.mfr === 'ALL' || String(p.mfr).toUpperCase() === DV.mfr; });
+  var nod = all.filter(noDate), L = (DV.mode === 'late' ? late : DV.mode === 'nodate' ? nod : all).filter(function (p) { return DV.mfr === 'ALL' || String(p.mfr).toUpperCase() === DV.mfr; });
   var h = '<div class="kpis">' + kpi('Over ' + DELAY_DAYS + ' Days', cnt(late.length), late.length ? 'warn' : 'good', '⚠️') + kpi('Pending with Mfr', cnt(all.length), 'hero', '🏭') + '</div>' +
-    '<div class="filters"><select onchange="DV.mode=this.value;renderDelay()"><option value="late">Over ' + DELAY_DAYS + ' days</option><option value="all"' + (DV.mode === 'all' ? ' selected' : '') + '>All pending POs</option></select>' +
+    (nod.length && DV.mode !== 'nodate' ? '<div class="card" style="background:#fff4e0;color:#8a4b00;font-weight:700;cursor:pointer" onclick="DV.mode=\'nodate\';renderDelay()">📅 ' + nod.length + (nod.length === 1 ? ' old PO has' : ' old POs have') + ' no placed date. ' + (canRemind() ? 'Tap to add ›' : 'Tap to see ›') + '</div>' : '') +
+    '<div class="filters"><select onchange="DV.mode=this.value;renderDelay()"><option value="late">Over ' + DELAY_DAYS + ' days</option><option value="all"' + (DV.mode === 'all' ? ' selected' : '') + '>All pending POs</option><option value="nodate"' + (DV.mode === 'nodate' ? ' selected' : '') + '>Placed date not added</option></select>' +
     '<select onchange="DV.mfr=this.value;renderDelay()"><option value="ALL">All Manufacturers</option>' + Object.keys(names).sort().map(function (k) { return '<option value="' + esc(k) + '"' + (DV.mfr === k ? ' selected' : '') + '>' + esc(names[k]) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="muted" style="margin-bottom:10px">⏱ days since PO placed &nbsp;•&nbsp; 🎨 days since design approved. "(PO date)" means the placed date was not saved, so days are counted from the PO date.</div>';
+    '<div class="muted" style="margin-bottom:10px">⏱ days since PO placed &nbsp;•&nbsp; 🎨 days since design approved. POs without a placed date are not counted.</div>';
   var g = {}; L.forEach(function (p) { var k = String(p.mfr || '').toUpperCase(); (g[k] = g[k] || []).push(p); });
   Object.keys(g).sort(function (a, b) { return !a ? 1 : !b ? -1 : g[b].length - g[a].length; }).forEach(function (k) {
-    var l = g[k].sort(function (a, b) { return poAge(b) - poAge(a); });
+    var l = g[k].sort(function (a, b) { return poAge(b) - poAge(a) || ((a.date || '') < (b.date || '') ? -1 : 1); });
     h += '<h2>' + (k ? esc(names[k]) : 'Manufacturer not filled') + ' (' + l.length + ')</h2>';
-    if (k && canRemind()) h += '<div class="card"><label style="margin-top:0">Send ' + (l.length === 1 ? 'this PO' : 'all ' + l.length + ' POs') + ' in one message</label>' + remindBtns(names[k], l) + '</div>';
+    var dl = l.filter(function (p) { return p.placed; });
+    if (k && canRemind() && dl.length) h += '<div class="card"><label style="margin-top:0">Send ' + (dl.length === 1 ? '1 PO' : 'all ' + dl.length + ' POs') + (dl.length < l.length ? ' with a placed date' : '') + ' in one message</label>' + remindBtns(names[k], dl) + '</div>';
     h += l.map(function (p) {
       return '<div class="card po" onclick="openPO(' + p.row + ')"><div class="main"><div class="t">' + esc(p.brand) + '</div><div class="s">PO-' + esc(p.sn || p.row) + ' • ' + esc(p.party || '—') + '</div>' +
-        badge(p.status) + dayTag(p) + '</div><div><div class="dt">' + dmy(p.placed || p.date) + '</div><div class="dt">Qty ' + cnt(p.qty) + '</div></div></div>';
+        badge(p.status) + dayTag(p) + dateBoxes(p) + '</div><div><div class="dt">' + (p.placed ? dmy(p.placed) : 'PO date<br>' + dmy(p.date)) + '</div><div class="dt">Qty ' + cnt(p.qty) + '</div></div></div>';
     }).join('');
   });
   if (!L.length) h += '<div class="card center muted">No POs to show here.</div>';
+  if (DV.mode === 'nodate' && L.length && canRemind()) h += '<div style="position:sticky;bottom:90px"><button class="btn g" onclick="saveBulkDates()">💾 Save All Filled Dates</button></div>';
   $('app').innerHTML = h;
 }
 
