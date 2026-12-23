@@ -84,6 +84,7 @@
   .det .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:600}
   .det .v{font-size:15px;margin:2px 0 10px;word-break:break-word;font-weight:500}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  .grid2>div{min-width:0}
   .muted{color:var(--muted);font-size:13px}
   .center{text-align:center}
   a{color:var(--blue);font-weight:600}
@@ -183,7 +184,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v25)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v28)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -210,7 +211,7 @@ function verifyCode() {
 }
 function doLogout(silent) {
   if (TOKEN && !silent) call('logout', TOKEN).catch(function () {});
-  TOKEN = null; USER = null; CRM = null; store('bionial_token', null); store(CACHE_KEY, null); store('cmd_crm_v1', null); renderCRM._fresh = false; NOTICE_SHOWN = false; NA = null; NOTICES = []; showLogin('');
+  TOKEN = null; USER = null; CRM = null; DOCS = null; store('bionial_token', null); store(CACHE_KEY, null); store('cmd_crm_v1', null); renderCRM._fresh = false; NOTICE_SHOWN = false; NA = null; NOTICES = []; showLogin('');
 }
 /* Fast start: show the last saved data instantly, then refresh it from the sheet in the background */
 var CACHE_KEY = 'cmd_cache_v1', NOTICES = [], NOTICE_SHOWN = false;
@@ -262,6 +263,8 @@ function showState(st) {
   try {
     if (st.v === 'detail' && findPO(st.row)) openPO(st.row);
     else if (st.v === 'form') openForm(st.row || undefined);
+    else if (st.v === 'quote') { NAV_SKIP = false; NAV_REPLACE = true; openQuote(st.row || undefined); }
+    else if (st.v === 'chalan') { NAV_SKIP = false; NAV_REPLACE = true; openChalan(st.row); }
     else go(st.v || home());
   } finally { NAV_SKIP = false; }
 }
@@ -269,7 +272,7 @@ window.addEventListener('popstate', function (e) {
   if (!USER) return;
   var st = e.state || { root: 1 };
   if ($('finbox')) { closeFinal(); history.pushState(CUR_STATE, ''); return; }   // close popup first
-  if (VIEW === 'form' && formDirty() && !confirm('Leave this page without saving the PO?')) { history.pushState(CUR_STATE, ''); return; }
+  if ((VIEW === 'form' || VIEW === 'quote' || VIEW === 'chalan') && formDirty() && !confirm('Leave this page without saving?')) { history.pushState(CUR_STATE, ''); return; }
   if (st.root) {
     history.pushState(CUR_STATE.v ? CUR_STATE : { v: home() }, '');
     exitPopup(); return;
@@ -298,10 +301,10 @@ function go(v) {
   if (v === 'none') { $('app').innerHTML = '<div class="card center muted">You do not have access to any section yet. Please contact the Admin.</div>'; return; }
   VIEW = v; window.scrollTo(0, 0); FORM_SNAP = '';
   CUR_STATE = { v: v }; navPush(CUR_STATE);
-  var navV = (v === 'pl' || v === 'plmr' || v === 'crm' || v === 'reports' || v === 'mfrv' || v === 'notices' || v === 'delay') ? 'menu' : v;
+  var navV = (v === 'pl' || v === 'plmr' || v === 'crm' || v === 'reports' || v === 'mfrv' || v === 'notices' || v === 'delay' || v === 'docs') ? 'menu' : v;
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navV); });
   if (v === 'dash') renderDash(); else if (v === 'list') renderList(); else if (v === 'pl') renderPL('month');
-  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM(); else if (v === 'reports') renderReports(); else if (v === 'mfrv') renderMfr(); else if (v === 'notices') renderNotices(); else if (v === 'delay') renderDelay();
+  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM(); else if (v === 'reports') renderReports(); else if (v === 'mfrv') renderMfr(); else if (v === 'notices') renderNotices(); else if (v === 'delay') renderDelay(); else if (v === 'docs') renderDocs();
 }
 
 function months() {
@@ -393,7 +396,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v25)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v28)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -461,7 +464,7 @@ function openPO(row) {
     '</div>';
   h += '<div class="card det">' + f('Composition', esc(p.comp)) + f('Remarks', esc(p.remark)) +
     (p.artLink ? f('Artwork', '<a href="' + esc(p.artLink) + '" target="_blank">Open Artwork</a>') : '') + '</div>';
-  h += mfrDatesCard(p);
+  h += mfrDatesCard(p) + chalanCard(p) + builtyCard(p);
   // status change
   var opts = LISTS.statuses.filter(function (s) { return admin || s !== 'Order Received' || !isLocked(p); });
   if (USER.perm.status) h += '<div class="card"><label style="margin-top:0">Change Status</label><select id="newst">' +
@@ -525,15 +528,86 @@ function changeStatus(row) {
   doStatus(row, s, null, false);
 }
 function canMail(p, s) { return (LISTS.mailStatuses || []).indexOf(s) !== -1; }
+/* ---------- Builty (transport receipt) on dispatched POs ---------- */
+function builtyFields(p) {
+  return '<label>📎 Builty / LR (photo or PDF)</label><input id="b_file" type="file" accept="image/*,application/pdf" style="padding:10px">' +
+    '<label>Transport name, Builty / LR No. (optional)</label><input id="b_det" value="' + esc(p.builty || '') + '" placeholder="e.g. ABC Roadlines, LR No. 12345">';
+}
+function b64(blob) {
+  return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { rej(new Error('Could not read the file')); }; fr.readAsDataURL(blob); });
+}
+// Photos are made smaller before upload, so that they go quickly on mobile internet
+function shrinkPhoto(file) {
+  return new Promise(function (res, rej) {
+    var u = URL.createObjectURL(file), im = new Image();
+    im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('This photo could not be opened. Please attach a JPG photo or a PDF.')); };
+    im.onload = function () {
+      var k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      c.toBlob(function (b) { if (b) res(b); else rej(new Error('This photo could not be opened')); }, 'image/jpeg', 0.82);
+    };
+    im.src = u;
+  });
+}
+function readBuilty() {
+  if (!$('b_det')) return Promise.resolve(null);
+  var file = $('b_file').files[0], out = { details: val('b_det'), email: val('b_email') };
+  if (out.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(out.email.split(',')[0].trim())) return Promise.reject(new Error('Please enter a valid party email'));
+  if (!file) return Promise.resolve(out);
+  var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (pdf && file.size > 7 * 1024 * 1024) return Promise.reject(new Error('The PDF is too large (maximum 7 MB)'));
+  return (pdf ? Promise.resolve(file) : shrinkPhoto(file)).then(b64).then(function (d) { out.file = { type: pdf ? 'application/pdf' : 'image/jpeg', data: d }; return out; });
+}
+function builtyCard(p) {
+  if (!LISTS.builty || p.status !== 'Dispatched') return '';
+  var can = USER.perm.edit || USER.perm.status || USER.perm.admin;
+  if (!can && !p.builty && !p.builtyFile) return '';
+  return '<div class="card"><label style="margin-top:0">🚚 Builty / Transport</label>' +
+    (p.builty ? '<div>' + esc(p.builty) + '</div>' : '') +
+    (p.builtyFile ? '' : '<div class="muted">No builty attached yet.</div>') +
+    (p.builtyMail ? '<div class="muted">✅ Emailed to party: ' + esc(p.builtyMail) + '</div>' : '') +
+    (p.builtyFile ? '<div style="height:10px"></div><button class="btn ghost" onclick="viewBuilty(' + p.row + ')">👁 View Builty</button>' : '') +
+    (can ? '<div style="height:10px"></div><button class="btn o" onclick="builtyPopup(' + p.row + ')">' + (p.builtyFile ? '📎 Replace / Email Again' : '📎 Attach Builty') + '</button>' : '') + '</div>';
+}
+function builtyPopup(row) {
+  var p = findPO(row);
+  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">📎 Builty / Transport</div><div class="muted" style="margin-top:4px">' + esc(p.brand) + ' • ' + esc(p.party) + '</div>' + builtyFields(p) +
+    (p.builtyFile ? '<div class="muted" style="margin-top:6px">A builty is already attached. Choose a file only if you want to replace it.</div>' : '') + mailAskHtml(p, 'Dispatched') +
+    '<div style="height:12px"></div><button class="btn g" onclick="saveBuilty(' + row + ')">💾 Save</button><div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button>');
+}
+function saveBuilty(row) {
+  var p = findPO(row), mail = $('st_mail') ? $('st_mail').checked : !!val('b_email');
+  if (!$('b_file').files[0] && !val('b_det') && !p.builtyFile) { toast('Please attach the builty or enter the transport details'); return; }
+  busy(true);
+  readBuilty().then(function (x) { return api('attachBuilty', row, x, mail); }).then(function (np) {
+    closeFinal(); replacePO(np); busy(false); toast('Builty saved ✔' + (np.mailNote ? ' • ' + np.mailNote : ''), 4500); openPO(row);
+  }).catch(function (e) { busy(false); toast(e.message, 5000); });
+}
+function viewBuilty(row) {
+  busy(true);
+  api('getBuilty', row).then(function (b) {
+    busy(false);
+    var s = atob(b.data), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    var u = URL.createObjectURL(new Blob([a], { type: b.type }));
+    crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">🚚 Builty</div><div class="muted" style="margin:4px 0 10px">' + esc(b.name) + '</div>' +
+      (b.type === 'application/pdf' ? '' : '<img src="' + u + '" style="width:100%;border-radius:10px" alt="Builty">') +
+      '<div style="height:10px"></div><a class="btn g" style="display:block;text-align:center;text-decoration:none" href="' + u + '" download="' + esc(b.name) + '">⬇️ Download</a>' +
+      '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Close</button>');
+  }).catch(function (e) { busy(false); toast(e.message, 5000); });
+}
 function doStatus(row, s, fin, notify) {
   busy(true);
-  api('setStatus', row, s, fin, notify).then(function (np) {
+  readBuilty().then(function (x) { return api('setStatus', row, s, fin, notify || !!(x && x.email), x); }).then(function (np) {
     closeFinal(); replacePO(np); busy(false);
     toast('Status updated ✔' + (np.mailNote ? ' • ' + np.mailNote : ''), 4500); openPO(row);
   }).catch(function (e) { busy(false); toast(e.message, 5000); });
 }
 function mailAskHtml(p, s) {
   if (!canMail(p, s)) return '';
+  if (!p.email && s === 'Dispatched' && LISTS.builty) return '<label>Party Email (not saved in this PO)</label><input id="b_email" type="email" inputmode="email" value="' + esc(PEMAIL[String(p.party || '').toUpperCase()] || '') + '" placeholder="client@example.com">' +
+    '<div class="muted" style="margin-top:6px">If you enter it, it is saved in the PO and the email is sent. Leave it blank to send no email.</div>';
   if (!p.email) return '<div class="muted" style="margin-top:10px;color:#d96600">No party email in this PO, so no email can be sent.</div>';
   return '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-weight:600;color:#1b3a5a">' +
     '<input type="checkbox" id="st_mail" checked style="width:20px;height:20px;margin-top:2px"> Send email to the party about this update' +
@@ -543,12 +617,12 @@ function statusMailPopup(row, s) {
   var p = findPO(row);
   var d = document.createElement('div'); d.id = 'finbox';
   d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
-  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0">' +
+  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0;max-height:94vh;overflow:auto">' +
     '<div style="font-size:17px;font-weight:700;color:#1b3a5a">Change status?</div>' +
     '<div class="muted" style="margin-top:4px">' + esc(p.brand) + ' • ' + esc(p.party) + '</div>' +
     '<div style="margin-top:10px">New status: ' + badge(s) + '</div>' +
     (s !== 'Order Received' ? '<div class="muted" style="margin-top:8px">After this change the PO will be locked.</div>' : '') +
-    mailAskHtml(p, s) +
+    (s === 'Dispatched' && LISTS.builty ? builtyFields(p) : '') + mailAskHtml(p, s) +
     '<div style="height:12px"></div><button class="btn g" id="st_go">✔ Change Status</button>' +
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button></div>';
   document.body.appendChild(d);
@@ -558,7 +632,7 @@ function finalPopup(row, s) {
   var p = findPO(row);
   var d = document.createElement('div'); d.id = 'finbox';
   d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
-  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0">' +
+  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0;max-height:94vh;overflow:auto">' +
     '<div style="font-size:17px;font-weight:700;color:#1b3a5a">📄 Final Challan Details</div>' +
     '<div class="muted" style="margin-top:4px">' + esc(p.brand) + ' • Status: ' + esc(s) + '</div>' +
     '<div class="muted" style="margin-top:6px">Ordered: Qty ' + cnt(p.qty) + ' @ ' + n(p.rate) + ' = ' + money(n(p.qty) * n(p.rate) + n(p.cyl) + n(p.inv)) + '</div>' +
@@ -567,7 +641,7 @@ function finalPopup(row, s) {
     '<div><label>Final Inventory Charges</label><input id="fin_i" type="number" step="any" value="' + esc(blankV(p.inv) ? 0 : p.inv) + '" oninput="finCalc(' + row + ')"></div></div>' +
     '<div class="sale" id="fin_v"></div>' +
     '<div class="muted" style="margin-top:6px">The sale value of this PO will be counted from these final figures. They cannot be changed later.</div>' +
-    mailAskHtml(p, s) +
+    (s === 'Dispatched' && LISTS.builty ? builtyFields(p) : '') + mailAskHtml(p, s) +
     '<div style="height:10px"></div><button class="btn g" onclick="saveFinal(' + row + ',\'' + esc(s) + '\')">💾 Save &amp; Change Status</button>' +
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button></div>';
   document.body.appendChild(d); finCalc(row); $('fin_q').focus();
@@ -616,7 +690,7 @@ function mailMfr(row) {
   var willMove = !p.status || p.status === 'Order Received';
   var d = document.createElement('div'); d.id = 'finbox';
   d.style.cssText = 'position:fixed;inset:0;background:rgba(15,35,60,.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
-  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0">' +
+  d.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0;max-height:94vh;overflow:auto">' +
     '<div style="font-size:17px;font-weight:700;color:#1b3a5a">📧 Send PO to Manufacturer?</div>' +
     '<div class="det" style="margin-top:12px">' +
     '<div><div class="k">Manufacturer</div><div class="v" style="font-size:18px;font-weight:700;color:#0a64aa">' + esc(p.mfr) + '</div></div>' +
@@ -767,7 +841,7 @@ function renderMenu() {
   $('title').textContent = 'Menu';
   var P = USER.perm;
   function item(v, ic, t, sub) {
-    return '<div class="card" style="display:flex;align-items:center;gap:14px;cursor:pointer;margin-bottom:12px" onclick="go(\'' + v + '\')">' +
+    return '<div class="card" style="display:flex;align-items:center;gap:14px;cursor:pointer;margin-bottom:12px" onclick="' + (v === 'PO' || v === 'SC' ? 'openDocs' : 'go') + '(\'' + v + '\')">' +
       '<div style="font-size:28px;width:48px;height:48px;border-radius:14px;background:#eaf4fc;display:flex;align-items:center;justify-content:center">' + ic + '</div>' +
       '<div style="flex:1"><div style="font-weight:700;color:#1b3a5a;font-size:16px">' + t + '</div><div class="muted">' + sub + '</div></div>' +
       '<div style="font-size:22px;color:#0a64aa">›</div></div>';
@@ -779,6 +853,8 @@ function renderMenu() {
     h += item('mfrv', '🏭', 'Bionial Lifesciences', 'POs given, purchase cost, sale, profit and status (any manufacturer)');
   }
   if (P.list) h += item('delay', '⏱', 'Manufacturer Follow-up', 'Days since PO placed / design approved, POs over 45 days');
+  if (canQuote()) h += item('PO', '🧾', 'Purchase Order (PDF)', 'Send to the party before the order. Shows GST and the advance');
+  if (canChalan()) h += item('SC', '🚚', 'Sales Chalan (PDF)', 'Batch no., expiry and GST. Status becomes Challan Generated');
   h += item('crm', '📞', 'CRM – Daily Calling', 'Customer list and daily call entries');
   h += item('reports', '📄', 'Reports (PDF)', 'Download sales, profit and calling reports as PDF');
   h += item('notices', '🔔', USER.perm.admin ? 'Notices & Popups' : 'My Notifications', USER.perm.admin ? 'Send a popup message to staff / MRs' : 'Messages from Admin');
@@ -857,11 +933,11 @@ function noticeTemplate(t) {
     msg = 'Dear ' + who + ',\nPurchase rate is pending in ' + r1.length + ' POs. Please share the manufacturer rates.' + (r1.length ? '\n\n' + brands(r1) : '');
   } else {
     title = 'Please increase customer calling';
-    msg = 'Dear ' + who + ',\nYour customer calling is low. Please call your pending customers today:\n- Follow-ups due\n- Not Answered customers (recall)\n- Customers not called for 30+ days\n\nOpen Menu → CRM → Pending to see the list.';
+    msg = 'Dear ' + who + ',\nYour customer calling is low. Please call your pending customers today:\n- Follow-ups due\n- Call Not Picked customers (recall)\n- Customers not called for 30+ days\n\nOpen Menu → CRM → Pending to see the list.';
     if (CRM) {
       var cs = CRM.customers.filter(function (c) { return !mr || String(c.mr).toUpperCase() === mr; });
       var tod = CRM.calls.filter(function (k) { return k.time.slice(0, 10) === CRM.today && (!mr || String(k.mr).toUpperCase() === mr); }).length;
-      msg = 'Dear ' + who + ',\nYour customer calling is low (calls today: ' + tod + ').\nPlease call your pending customers today:\n- Recall pending (Not Answered): ' + cs.filter(isRecall).length +
+      msg = 'Dear ' + who + ',\nYour customer calling is low (calls today: ' + tod + ').\nPlease call your pending customers today:\n- Recall pending (call not picked): ' + cs.filter(isRecall).length +
         '\n- Not called for 30+ days: ' + cs.filter(function (c) { var d = daysSince(c.lastCall); return c.lead !== 'Not Interested' && (d === null || d >= 30); }).length + '\n\nOpen Menu → CRM → Pending to see the list.';
     }
   }
@@ -1298,11 +1374,11 @@ function buildPdf() {
     var cust = {}; CRM.customers.forEach(function (c) { cust[c.id] = c; });
     var ks = CRM.calls.filter(function (k) { return inPeriod(k.time) && (RF.mr === 'ALL' || USER.role === 'MR' || ownOnly() || (k.mr || '') === RF.mr); });
     var bm = {};
-    ks.forEach(function (k) { var m = k.mr || '-'; if (!bm[m]) bm[m] = { t: 0, c: 0, na: 0, cust: {} }; bm[m].t++; if (k.result === 'Connected') bm[m].c++; else if (NO_ANSWER.indexOf(k.result) !== -1) bm[m].na++; bm[m].cust[k.id] = 1; });
+    ks.forEach(function (k) { var m = k.mr || '-'; if (!bm[m]) bm[m] = { t: 0, c: 0, na: 0, cust: {} }; bm[m].t++; if (isTalk(k.result)) bm[m].c++; else if (NO_ANSWER.indexOf(k.result) !== -1) bm[m].na++; bm[m].cust[k.id] = 1; });
     var T = { t: 0, c: 0, na: 0, u: 0 };
     var r1 = Object.keys(bm).sort().map(function (m) { var u = Object.keys(bm[m].cust).length; T.t += bm[m].t; T.c += bm[m].c; T.na += bm[m].na; T.u += u; return [m, bm[m].t, bm[m].c, bm[m].na, bm[m].t - bm[m].c - bm[m].na, u]; });
     r1.push(['TOTAL', T.t, T.c, T.na, T.t - T.c - T.na, T.u]);
-    sub('MR-wise Calling Summary'); table(['MR', 'Total Calls', 'Connected', 'Not Answered / Busy', 'Other', 'Customers Called'], r1);
+    sub('MR-wise Calling Summary'); table(['MR', 'Total Calls', 'Connected', 'Not Picked / Busy', 'Other', 'Customers Called'], r1);
     sub('Call Details');
     table(['Date & Time', 'MR', 'Customer', 'Mobile', 'Result', 'Lead Status', 'Remarks', 'Next Follow-up'],
       ks.slice().sort(function (a, b) { return a.time < b.time ? -1 : 1; }).map(function (k) { return [dmy(k.time.slice(0, 10)) + ' ' + k.time.slice(11), k.mr, k.name, k.mobile, k.result, k.lead, k.remark, k.next ? dmy(k.next) : '']; }),
@@ -1317,9 +1393,548 @@ function buildPdf() {
   toast('PDF downloaded ✔ ' + fname, 4000);
 }
 
+/* ---------- PURCHASE ORDER PDF + SALES CHALAN PDF ----------
+ A purchase order PDF is not an order: it stays in its own list until "Advance Received" is pressed.
+ A sales chalan is made from a PO and moves that PO to "Challan Generated". */
+var DOCS = null, DV2 = { tab: 'PO', q: '' }, QD = null, SD = null, DOCP = null;
+var HSN_USED = ['30049099', '30041030', '30043919', '21069099'];
+// GST calculation (the same function is in Code.gs and in the app page)
+function docCalc(d) {
+  function r2(x) { return Math.round((x + 1e-9) * 100) / 100; }
+  var intra = String(d.office.gstin).slice(0, 2) === String(d.state).slice(0, 2), lines = [], groups = {}, order = [];
+  function add(o) {
+    o.taxable = r2(o.qty * o.rate);
+    if (intra) { o.half = r2(o.taxable * o.gst / 200); o.tax = r2(o.half * 2); } else o.tax = r2(o.taxable * o.gst / 100);
+    o.amount = r2(o.taxable + o.tax);
+    lines.push(o);
+    var k = (o.hsn || '') + '|' + o.gst;
+    if (!groups[k]) { groups[k] = { hsn: o.hsn || '', gst: o.gst, taxable: 0, tax: 0 }; order.push(k); }
+    groups[k].taxable = r2(groups[k].taxable + o.taxable); groups[k].tax = r2(groups[k].tax + o.tax);
+  }
+  d.items.forEach(function (it, i) { add({ item: i, name: it.brand, qty: Number(it.qty) || 0, rate: Number(it.rate) || 0, gst: Number(it.gst) || 0, hsn: it.hsn }); });
+  d.items.forEach(function (it) {
+    var t = d.items.length > 1 ? ' - ' + it.brand : '';
+    if (Number(it.cyl)) add({ name: 'Cylinder Charges' + t, qty: 1, rate: Number(it.cyl), gst: Number(d.chargeGst) || 0, hsn: d.cylHsn || '', charge: true });
+    if (Number(it.inv)) add({ name: 'Inventory Charges' + t, qty: 1, rate: Number(it.inv), gst: Number(d.chargeGst) || 0, hsn: d.invHsn || '', charge: true });
+  });
+  var out = { intra: intra, lines: lines, groups: order.map(function (k) { return groups[k]; }), taxable: 0, tax: 0 };
+  lines.forEach(function (o) { out.taxable = r2(out.taxable + o.taxable); out.tax = r2(out.tax + o.tax); });
+  out.exact = r2(out.taxable + out.tax);
+  out.total = Math.round(out.exact); out.round = r2(out.total - out.exact);
+  out.advance = Math.round(out.total * (Number(d.advPct) || 0) / 100);
+  return out;
+}
+function docsLoad(force) {
+  if (DOCS && !force) return Promise.resolve(DOCS);
+  busy(true);
+  return api('docsGet').then(function (r) { busy(false); DOCS = r; return r; }, function (e) { busy(false); throw e; });
+}
+function docErr(e) { busy(false); toast(e.message, 5000); }
+function canQuote() { return LISTS.docs && USER.perm.newpo; }
+function canChalan() { return LISTS.docs && USER.perm.status; }
+function openDocs(tab) { DV2.tab = tab; go('docs'); }
+function putDoc(list, d) { for (var i = 0; i < list.length; i++) if (list[i].no === d.no) { list[i] = d; return; } list.unshift(d); }
+function getDoc(kind, no) { return (kind === 'PO' ? DOCS.quotes : DOCS.chalans).filter(function (x) { return x.no === no; })[0]; }
+function chalanOf(row) { return DOCS.chalans.filter(function (x) { return Number(x.poRow) === row; })[0]; }
+function mmyy(s) { return s ? s.slice(5, 7) + '/' + s.slice(0, 4) : ''; }
+
+function renderDocs(force) {
+  $('title').textContent = DV2.tab === 'PO' ? 'Purchase Order (PDF)' : 'Sales Chalan (PDF)';
+  if (!DOCS || force) $('app').innerHTML = '<div class="card center muted">Loading…</div>';
+  docsLoad(force).then(function () { if (VIEW === 'docs') drawDocs(); }).catch(docErr);
+}
+function drawDocs() {
+  var po = DV2.tab === 'PO', h = '';
+  if (po) h += '<button class="btn g" onclick="openQuote()">＋ Make Purchase Order PDF</button><div class="muted" style="margin:8px 4px 12px">This is not counted as an order. It becomes a PO only when you press "Advance Received".</div>';
+  else {
+    var ready = POS.filter(function (p) { return p.status === 'Goods Ready - Dispatch Pending' && !chalanOf(p.row); });
+    h += '<h2>Goods ready (' + ready.length + ')</h2>' + (ready.length ? '' : '<div class="card muted">No PO has the status "Goods Ready - Dispatch Pending". You can also open any PO and press "Make Sales Chalan".</div>');
+    ready.slice(0, 100).forEach(function (p) {
+      h += '<div class="card"><div class="po" style="cursor:default"><div class="main"><div class="t">' + esc(p.brand) + '</div><div class="s">PO-' + esc(p.sn || p.row) + ' • ' + esc(p.party) + '</div></div><div class="amt">' + cnt(p.qty) + ' @ ' + n(p.rate) + '</div></div>' +
+        '<div style="height:10px"></div><button class="btn o" style="padding:10px" onclick="openChalan(' + p.row + ')">🧾 Make Sales Chalan</button></div>';
+    });
+    h += '<h2>Sales chalans made</h2>';
+  }
+  h += '<input id="dq" placeholder="Search party, brand or number" value="' + esc(DV2.q) + '" oninput="DV2.q=this.value;docCards()" style="margin-bottom:10px"><div id="dcards"></div>' +
+    '<button class="btn ghost" onclick="renderDocs(true)">⟳ Refresh</button>';
+  $('app').innerHTML = h; docCards();
+}
+function docCards() {
+  var po = DV2.tab === 'PO', q = DV2.q.trim().toUpperCase();
+  var L = (po ? DOCS.quotes : DOCS.chalans).filter(function (d) { return !q || (d.no + ' ' + d.party + ' ' + (d.poNo || '') + ' ' + d.items.map(function (x) { return x.brand; }).join(' ')).toUpperCase().indexOf(q) !== -1; });
+  $('dcards').innerHTML = L.slice(0, 100).map(function (d) {
+    var c = d.status === 'Advance Received' ? ['#e3f5e5', '#1e6b2d'] : d.status === 'Cancelled' ? ['#eee', '#666'] : ['#fff4e0', '#8a4b00'];
+    return '<div class="card po" onclick="docPopup(\'' + (po ? 'PO' : 'SC') + '\',\'' + esc(d.no) + '\')"><div class="main"><div class="t">' + esc(d.party) + '</div><div class="s">' + esc(d.items.map(function (x) { return x.brand; }).join(', ')) + '</div>' +
+      '<div class="s">' + esc(d.no) + (po ? '' : ' • ' + esc(d.poNo)) + (d.mailed ? ' • ✉️ emailed' : '') + '</div>' + (po ? '<span class="badge" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(d.status) + '</span>' : '') +
+      '</div><div><div class="amt">' + money(d.total) + '</div><div class="dt">' + dmy(d.date) + '</div></div></div>';
+  }).join('') || '<div class="card muted">Nothing here yet.</div>';
+}
+
+/* ---- fields that are the same in both forms ---- */
+function docLast(k) { return load('cg_doc_' + k) || ''; }
+function docOpts(list, id) { return '<option value="">Select…</option>' + list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === id ? ' selected' : '') + '>' + esc(x.id + (x.gstin ? ' • ' + x.gstin : ' • A/c …' + String(x.acc).slice(-4))) + '</option>'; }).join(''); }
+function docHead(d) {
+  var S = DOCS.settings;
+  return '<div class="grid2"><div><label>Date *</label><input id="d_date" type="date" value="' + esc(d.date || today()) + '"></div><div><label>GST % on charges</label><input id="d_cgst" type="number" step="any" value="' + esc(blankV(d.chargeGst) ? S.opt['CHARGES GST %'] : d.chargeGst) + '" oninput="docTotal()"></div></div>' +
+    '<label>Bill From (Cellartgen office) *</label><select id="d_office" onchange="docTotal()">' + docOpts(S.offices, d.office ? d.office.id : docLast('office')) + '</select>' +
+    '<label>Bank account printed on the PDF *</label><select id="d_bank">' + docOpts(S.banks, d.bank ? d.bank.id : docLast('bank')) + '</select>';
+}
+function docParty(d) {
+  function f(id, l, v, a) { return '<label>' + l + '</label><input id="' + id + '" value="' + esc(v || '') + '" ' + (a || '') + '>'; }
+  return '<label>Address *</label><textarea id="d_addr" style="min-height:60px">' + esc(d.addr || '') + '</textarea>' +
+    f('d_gstin', 'Party GSTIN', d.gstin, 'maxlength="15" style="text-transform:uppercase" oninput="gstState()" placeholder="Leave blank if not registered"') +
+    '<label>State *</label><select id="d_state" onchange="docTotal()"><option value="">Select…</option>' + DOCS.settings.states.map(function (s) { return '<option' + (s === d.state ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
+    '<div class="grid2"><div>' + f('d_dl20', 'Drug Licence 20B', d.dl20) + '</div><div>' + f('d_dl21', 'Drug Licence 21B', d.dl21) + '</div></div>' +
+    '<div class="grid2"><div>' + f('d_mobile', 'Mobile', d.mobile, 'type="tel"') + '</div><div>' + f('d_email', 'Email', d.email, 'type="email"') + '</div></div>';
+}
+function gstState() {
+  var c = val('d_gstin').slice(0, 2);
+  if (/^\d\d$/.test(c)) DOCS.settings.states.forEach(function (s) { if (s.slice(0, 2) === c) $('d_state').value = s; });
+  docTotal();
+}
+function fillParty(name) {
+  var k = String(name || '').toUpperCase(), p = DOCS.parties[k], m = { d_mobile: PMOB[k], d_email: PEMAIL[k] };
+  if (p) { m.d_addr = p.addr; m.d_gstin = p.gstin; m.d_dl20 = p.dl20; m.d_dl21 = p.dl21; }
+  Object.keys(m).forEach(function (id) { if ($(id) && !$(id).value && m[id]) $(id).value = m[id]; });
+  if (p && !$('d_state').value) $('d_state').value = p.state;
+  docTotal();
+}
+function docRead() {
+  var S = DOCS.settings;
+  function pick(list, id) { return list.filter(function (x) { return x.id === id; })[0] || null; }
+  return { date: val('d_date'), office: pick(S.offices, val('d_office')), bank: pick(S.banks, val('d_bank')), addr: val('d_addr'), gstin: val('d_gstin').toUpperCase(), state: val('d_state'), dl20: val('d_dl20'), dl21: val('d_dl21'),
+    mobile: val('d_mobile'), email: val('d_email'), chargeGst: val('d_cgst'), cylHsn: S.opt['CYLINDER HSN'], invHsn: S.opt['INVENTORY HSN'], note: val('d_note') };
+}
+function docCheck(d) {
+  if (!d.office) return 'Please select the Cellartgen office (Bill From)';
+  if (!d.bank) return 'Please select the bank account';
+  if (!d.party) return 'Party name is required';
+  if (!d.addr) return 'Party address is required';
+  if (d.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(d.gstin)) return 'The party GSTIN is not correct (15 characters)';
+  if (!d.state) return 'Please select the party state (GST depends on it)';
+  if (d.gstin && d.gstin.slice(0, 2) !== d.state.slice(0, 2)) return 'The party GSTIN and the selected state do not match';
+  if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email.split(',')[0].trim())) return 'Please enter a valid email ID';
+  return '';
+}
+function docRemember(d) { store('cg_doc_office', d.office.id); store('cg_doc_bank', d.bank.id); DOCS.parties[d.party.toUpperCase()] = { gstin: d.gstin, addr: d.addr, state: d.state, dl20: d.dl20, dl21: d.dl21 }; }
+function docPage(v, id, title, html) {
+  VIEW = v; window.scrollTo(0, 0); $('title').textContent = title;
+  CUR_STATE = { v: v, row: id }; navPush(CUR_STATE);
+  document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === 'menu'); });
+  $('app').innerHTML = html;
+}
+function docTotal() {
+  var box = $('d_total'); if (!box) return;
+  var d = VIEW === 'quote' ? quoteRead() : chalanRead();
+  if (!d.office || !d.state) { box.innerHTML = 'Select the office and the party state to see the GST and total.'; return; }
+  var c = docCalc(d);
+  box.innerHTML = 'Taxable: ' + money(c.taxable) + ' &nbsp;•&nbsp; ' + (c.intra ? 'CGST + SGST' : 'IGST') + ': ' + money(c.tax) + '<br>Total with GST: ' + money(c.total) +
+    (VIEW === 'quote' ? '<br>Advance (' + n(d.advPct) + '%): ' + money(c.advance) : '<br>Advance received: ' + money(d.advPaid) + ' &nbsp;•&nbsp; Balance: ' + money(c.total - d.advPaid));
+}
+
+/* ---- Purchase Order form ---- */
+function hsnFor(brand) {
+  var k = String(brand || '').toUpperCase(), r = '';
+  DOCS.quotes.concat(DOCS.chalans).some(function (d) { return d.items.some(function (x) { if (x.brand.toUpperCase() === k && x.hsn) { r = x.hsn; return true; } }); });
+  return r;
+}
+function openQuote(no) {
+  docsLoad().then(function () {
+    var q = no ? getDoc('PO', no) : null;
+    if (no && !q) { toast('Purchase order not found. Please refresh.'); return; }
+    var d = QD = q ? JSON.parse(JSON.stringify(q)) : { items: [{}], mr: USER.role === 'MR' ? USER.mr : '', advPct: DOCS.settings.opt['ADVANCE %'] };
+    docPage('quote', no || 0, no ? 'Edit ' + no : 'Make Purchase Order', '<div class="card"><h2 style="margin-top:0">Party</h2>' +
+      '<label style="margin-top:0">Party Name *</label><input id="d_party" list="dl_dp" value="' + esc(d.party || '') + '" placeholder="Type to search or enter a new party" onchange="fillParty(this.value)" autocomplete="off">' + dl('dl_dp', LISTS.party) + docParty(d) +
+      '<label>MR Name</label>' + (USER.role === 'MR' ? '<input id="d_mr" value="' + esc(USER.mr) + '" disabled>' : sel('d_mr', LISTS.mr, d.mr, true)) + '</div>' +
+      '<div id="qitems"></div><button class="btn ghost" onclick="quoteKeep();QD.items.push({});quoteItems()">＋ Add another product</button><div style="height:12px"></div>' +
+      '<div class="card"><h2 style="margin-top:0">Billing</h2>' + docHead(d) + '<label>Advance %</label><input id="d_adv" type="number" step="any" value="' + esc(d.advPct) + '" oninput="docTotal()">' +
+      '<label>Note on the PDF (optional)</label><input id="d_note" value="' + esc(d.note || '') + '"><div class="sale" id="d_total"></div></div>' +
+      dl('dl_qb', Object.keys(BRANDS).map(function (k) { return BRANDS[k].brand; }).sort()) + dl('dl_hsn', HSN_USED) + dl('dl_qp', LISTS.packing) +
+      '<button class="btn g" onclick="quoteSaveGo(\'' + esc(no || '') + '\')">💾 Save and Make PDF</button><div style="height:10px"></div><button class="btn ghost" onclick="openDocs(\'PO\')">Cancel</button>');
+    quoteItems(); FORM_SNAP = formSnap();
+  }).catch(docErr);
+}
+var QF = ['brand', 'category', 'comp', 'packing', 'foil', 'carton', 'mrp', 'qty', 'rate', 'cyl', 'inv', 'hsn', 'gst'];
+function quoteItems() {
+  $('qitems').innerHTML = QD.items.map(function (it, i) {
+    function v(k) { return blankV(it[k]) ? '' : esc(it[k]); }
+    function num(k, l) { return '<div><label>' + l + '</label><input id="q_' + k + i + '" type="number" step="any" value="' + v(k) + '" oninput="docTotal()"></div>'; }
+    if (blankV(it.gst)) it.gst = DOCS.settings.opt['PRODUCT GST %'];
+    return '<div class="card"><h2 style="margin-top:0">Product ' + (i + 1) + (QD.items.length > 1 ? '<span style="margin-left:auto;color:#c62828;text-transform:none;letter-spacing:0;cursor:pointer" onclick="quoteKeep();QD.items.splice(' + i + ',1);quoteItems()">✕ Remove</span>' : '') + '</h2>' +
+      '<label style="margin-top:0">Brand Name *</label><input id="q_brand' + i + '" list="dl_qb" value="' + v('brand') + '" onchange="quoteFill(' + i + ')" autocomplete="off" placeholder="Type to search or enter a new brand">' +
+      '<label>Category *</label>' + sel('q_category' + i, LISTS.category || [], it.category, true) +
+      '<label>Composition</label><textarea id="q_comp' + i + '">' + v('comp') + '</textarea>' +
+      '<div class="grid2"><div><label>Packing</label><input id="q_packing' + i + '" list="dl_qp" value="' + v('packing') + '"></div><div><label>Foil Type</label>' + sel('q_foil' + i, LISTS.foil, it.foil, true) + '</div></div>' +
+      '<label>Carton / Label Quality</label>' + sel('q_carton' + i, LISTS.carton || [], it.carton, true) +
+      '<div class="grid2">' + num('qty', 'Qty *') + num('rate', 'Sale Rate (without GST) *') + num('mrp', 'MRP') + num('gst', 'GST %') + num('cyl', 'Cylinder Charges (total)') + num('inv', 'Inventory Charges (total)') + '</div>' +
+      '<label>HSN Code</label><input id="q_hsn' + i + '" list="dl_hsn" inputmode="numeric" value="' + v('hsn') + '" placeholder="e.g. 30049099" autocomplete="off"></div>';
+  }).join('');
+  docTotal();
+}
+function quoteKeep() { QD.items = QD.items.map(function (it, i) { var o = {}; QF.forEach(function (k) { o[k] = val('q_' + k + i); }); return o; }); }
+function quoteFill(i) {
+  var b = BRANDS[val('q_brand' + i).toUpperCase()], hs = hsnFor(val('q_brand' + i));
+  if (hs && !val('q_hsn' + i)) $('q_hsn' + i).value = hs;
+  if (b) {
+    ['category', 'comp', 'packing', 'foil', 'carton', 'mrp', 'rate'].forEach(function (k) { var e = $('q_' + k + i); if (e && !e.value && !blankV(b[k])) e.value = b[k]; });
+    toast('Details filled from the last PO. Please check the rate.', 3500);
+  }
+  docTotal();
+}
+function quoteRead() {
+  quoteKeep(); var d = docRead();
+  d.party = val('d_party'); d.mr = val('d_mr'); d.advPct = val('d_adv'); d.items = QD.items;
+  return d;
+}
+function quoteSaveGo(no) {
+  var d = quoteRead(), e = docCheck(d);
+  if (!e && d.mobile.replace(/[^0-9]/g, '').length < 10) e = 'Please enter the party mobile number (10 digits)';
+  d.items.forEach(function (x) { if (!e) e = !x.brand ? 'Please enter the brand name' : !x.category ? 'Please select a Category for ' + x.brand : !n(x.qty) || !n(x.rate) ? 'Please enter Qty and Sale Rate for ' + x.brand : ''; });
+  if (e) { toast(e, 4000); return; }
+  if (no) d.no = no;
+  busy(true);
+  api('quoteSave', d).then(function (q) {
+    busy(false); FORM_SNAP = ''; putDoc(DOCS.quotes, q); docRemember(q); NAV_REPLACE = true; openDocs('PO'); toast('Purchase order saved ✔ ' + q.no); docPopup('PO', q.no);
+  }).catch(docErr);
+}
+
+/* ---- Sales Chalan form ---- */
+function openChalan(row) {
+  var p = findPO(row); if (!p) return;
+  docsLoad().then(function () {
+    var c = chalanOf(row), fixed = !blankV(p.fqty), it = c ? c.items[0] : {};
+    var d = c ? JSON.parse(JSON.stringify(c)) : { mobile: p.mobile, email: p.email };
+    SD = { row: row, fixed: fixed, no: c ? c.no : '', batches: c ? it.batches.slice() : [{ qty: fixed ? p.fqty : p.qty }] };
+    if (blankV(it.hsn)) it.hsn = hsnFor(p.brand);
+    docPage('chalan', row, c ? 'Edit ' + c.no : 'Make Sales Chalan', '<div class="card"><div class="t" style="font-size:17px;font-weight:700">' + esc(p.brand) + '</div><div class="muted">PO-' + esc(p.sn || p.row) + ' • ' + esc(p.party) + ' • Ordered ' + cnt(p.qty) + ' @ ' + n(p.rate) + '</div></div>' +
+      '<div class="card"><h2 style="margin-top:0">Batch and Expiry</h2><div id="sbatch"></div><button class="btn ghost" style="padding:9px" onclick="batchKeep();SD.batches.push({});batchRows()">＋ Add another batch</button>' +
+      (fixed ? '<div class="muted" style="margin-top:8px">The final quantity of this PO is already saved: ' + cnt(p.fqty) + '. The batch quantities must add up to it.</div>' : '') +
+      '<div class="grid2"><div><label>Final Cylinder Charges</label><input id="s_cyl" type="number" step="any" value="' + esc(fixed ? n(p.fcyl) : n(p.cyl)) + '" oninput="docTotal()"' + (fixed ? ' disabled' : '') + '></div><div><label>Final Inventory Charges</label><input id="s_inv" type="number" step="any" value="' + esc(fixed ? n(p.finv) : n(p.inv)) + '" oninput="docTotal()"' + (fixed ? ' disabled' : '') + '></div>' +
+      '<div><label>HSN Code</label><input id="s_hsn" list="dl_hsn" inputmode="numeric" value="' + esc(it.hsn || '') + '" placeholder="e.g. 30049099" autocomplete="off"></div><div><label>GST %</label><input id="s_gst" type="number" step="any" value="' + esc(blankV(it.gst) ? DOCS.settings.opt['PRODUCT GST %'] : it.gst) + '" oninput="docTotal()"></div></div>' + dl('dl_hsn', HSN_USED) + '</div>' +
+      '<div class="card"><h2 style="margin-top:0">Party</h2>' + docParty(d) + '<label>Ship To (only if different)</label><textarea id="d_ship" style="min-height:50px">' + esc(d.shipTo || '') + '</textarea></div>' +
+      '<div class="card"><h2 style="margin-top:0">Billing</h2>' + docHead(d) + '<div class="grid2"><div><label>Transport Name</label><input id="d_trans" value="' + esc(d.transport || '') + '"></div><div><label>Total Shippers / Boxes</label><input id="d_cases" value="' + esc(d.cases || '') + '"></div></div>' +
+      '<label>Advance received (less from the total)</label><input id="s_adv" type="number" step="any" min="0" value="' + esc(n(p.adv)) + '" oninput="advNote();docTotal()"><div id="advnote" class="muted" style="margin-top:6px"></div>' +
+      '<label>E-way Bill No. (optional)</label><input id="d_eway" inputmode="numeric" value="' + esc(d.eway || '') + '"><label>Note on the PDF (optional)</label><input id="d_note" value="' + esc(d.note || '') + '"><div class="sale" id="d_total"></div></div>' +
+      (FINAL_ST.indexOf(p.status) === -1 ? '<div class="sale" style="background:#fff4e0;color:#8a4b00;margin:0 0 12px">After saving, the status of this PO changes to <b>Challan Generated</b>' + (fixed ? '.' : ', and the final quantity and charges cannot be changed later.') + '</div>' : '') +
+      '<button class="btn g" onclick="chalanSaveGo()">💾 Save and Make PDF</button><div style="height:10px"></div><button class="btn ghost" onclick="openPO(' + row + ')">Cancel</button>');
+    batchRows(); advNote(); if (!c) fillParty(p.party); FORM_SNAP = formSnap();
+  }).catch(docErr);
+}
+function advNote() {
+  var old = n(findPO(SD.row).adv), now = n(val('s_adv'));
+  $('advnote').innerHTML = old === now ? 'Taken from the PO. Change it if the amount received is different.' : '<span style="color:#8a4b00;font-weight:600">Changed from ' + money(old) + ' to ' + money(now) + '. The advance in the PO also changes.</span>';
+}
+function batchRows() {
+  $('sbatch').innerHTML = SD.batches.map(function (b, i) {
+    return '<div style="border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px"><div class="grid2"><div><label style="margin-top:0">Batch No. *</label><input id="b_no' + i + '" value="' + esc(b.no || '') + '" autocomplete="off"></div>' +
+      '<div><label style="margin-top:0">Qty *</label><input id="b_qty' + i + '" type="number" step="any" value="' + esc(blankV(b.qty) ? '' : b.qty) + '" oninput="docTotal()"></div>' +
+      '<div><label>Mfg. Month</label><input id="b_mfg' + i + '" type="month" placeholder="YYYY-MM" value="' + esc(b.mfg || '') + '"></div><div><label>Expiry Month *</label><input id="b_exp' + i + '" type="month" placeholder="YYYY-MM" value="' + esc(b.exp || '') + '"></div></div>' +
+      (SD.batches.length > 1 ? '<div style="color:#c62828;font-weight:700;font-size:13px;margin-top:8px;cursor:pointer" onclick="batchKeep();SD.batches.splice(' + i + ',1);batchRows()">✕ Remove this batch</div>' : '') + '</div>';
+  }).join('');
+  docTotal();
+}
+function ym(s) { var m = /^(\d{1,2})[\/-](\d{4})$/.exec(s); return m ? m[2] + '-' + ('0' + m[1]).slice(-2) : s; } // browsers without a month picker: MM/YYYY also works
+function batchKeep() { SD.batches = SD.batches.map(function (b, i) { return { no: val('b_no' + i), qty: val('b_qty' + i), mfg: ym(val('b_mfg' + i)), exp: ym(val('b_exp' + i)) }; }); }
+function chalanRead() {
+  batchKeep(); var d = docRead(), p = findPO(SD.row), q = 0;
+  SD.batches.forEach(function (b) { q += n(b.qty); });
+  d.party = p.party; d.shipTo = val('d_ship'); d.transport = val('d_trans'); d.cases = val('d_cases'); d.eway = val('d_eway'); d.advPaid = val('s_adv');
+  d.items = [{ brand: p.brand, qty: q, rate: n(p.rate), cyl: val('s_cyl'), inv: val('s_inv'), hsn: val('s_hsn'), gst: val('s_gst'), batches: SD.batches }];
+  return d;
+}
+function chalanSaveGo() {
+  var d = chalanRead(), p = findPO(SD.row), e = '', q = d.items[0].qty;
+  SD.batches.forEach(function (b) { if (!e) e = !b.no ? 'Please enter the batch number' : !n(b.qty) ? 'Please enter the quantity of batch ' + b.no : !/^\d{4}-\d{2}$/.test(b.exp) ? 'Please select the expiry month of batch ' + b.no : ''; });
+  if (!e && SD.fixed && Math.abs(q - n(p.fqty)) > 0.001) e = 'The batch quantities add up to ' + cnt(q) + ', but the final quantity of this PO is ' + cnt(p.fqty);
+  if (!e && n(d.advPaid) < 0) e = 'The advance cannot be less than zero';
+  e = e || docCheck(d);
+  if (e) { toast(e, 4500); return; }
+  busy(true);
+  api('chalanSave', SD.row, d).then(function (r) {
+    busy(false); FORM_SNAP = ''; putDoc(DOCS.chalans, r.chalan); docRemember(r.chalan); replacePO(r.po); NAV_REPLACE = true; openPO(r.po.row);
+    toast('Sales chalan saved ✔ Status: ' + r.po.status, 4500); docPopup('SC', r.chalan.no);
+  }).catch(docErr);
+}
+function chalanCard(p) {
+  if (!canChalan() || inactive(p)) return '';
+  var made = FINAL_ST.indexOf(p.status) !== -1;
+  return '<div class="card"><label style="margin-top:0">🧾 Sales Chalan (PDF)</label><div class="muted">With batch number, expiry date and GST.' + (made ? '' : ' Making it changes the status to "Challan Generated".') + '</div><div style="height:10px"></div>' +
+    '<button class="btn ' + (p.status === 'Goods Ready - Dispatch Pending' ? 'g' : 'ghost') + '" onclick="chalanGo(' + p.row + ')">' + (made ? '🧾 Open / Make Sales Chalan' : '🧾 Make Sales Chalan') + '</button></div>';
+}
+function chalanGo(row) { docsLoad().then(function () { var c = chalanOf(row); if (c) docPopup('SC', c.no); else openChalan(row); }).catch(docErr); }
+
+/* ---- after saving: PDF, WhatsApp, email ---- */
+function docPopup(kind, no) {
+  var d = getDoc(kind, no), po = kind === 'PO', wait = po && d.status === 'Waiting for Advance';
+  closeFinal(); DOCP = { kind: kind, no: no, blob: null };
+  var can = po ? canQuote() : canChalan(), live = !po || d.status !== 'Cancelled';
+  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">' + (po ? '🧾 Purchase Order ' : '🧾 Sales Chalan ') + esc(no) + '</div><div class="muted" style="margin-top:4px">' + esc(d.party) + ' • ' + esc(d.items.map(function (x) { return x.brand; }).join(', ')) + '</div>' +
+    '<div class="sale">Total with GST: ' + money(d.total) + '<br>' + (po ? 'Advance (' + n(d.advPct) + '%): ' + money(d.advance) : 'Advance received: ' + money(d.advPaid) + ' • Balance: ' + money(d.balance)) + '</div>' +
+    (po && d.status === 'Advance Received' ? '<div class="muted" style="margin-top:8px">✅ Advance ' + money(d.advGot) + ' received on ' + esc(d.advDate) + '. Order: ' + esc(d.orders) + '</div>' : po && !wait ? '<div class="muted" style="margin-top:8px">This purchase order is cancelled.</div>' : '') +
+    (d.mailed ? '<div class="muted" style="margin-top:8px">✉️ Emailed: ' + esc(d.mailed).replace(/\n/g, '<br>') + '</div>' : '') +
+    (d.advLog ? '<div class="muted" style="margin-top:8px">Advance changed: ' + esc(d.advLog).replace(/\n/g, '<br>') + '</div>' : '') +
+    '<div id="dp_pdf" class="muted" style="margin:12px 0 0">Making the PDF…</div><div id="dp_btn" class="hide"><div style="height:12px"></div><button class="btn" onclick="docDown()">⬇️ Download PDF</button>' +
+    (live ? '<div style="height:8px"></div><button class="btn g" onclick="docWa()">💬 Send on WhatsApp</button>' + (can ? '<label>Party Email</label><input id="dp_email" type="email" inputmode="email" value="' + esc(d.email || '') + '" placeholder="client@example.com"><div style="height:8px"></div><button class="btn o" onclick="docMailGo()">✉️ Send by Email</button>' : '') : '') + '</div>' +
+    (wait && can ? '<div style="height:14px"></div><button class="btn g" onclick="advPopup(\'' + esc(no) + '\')">✅ Advance Received → Make Order</button>' : '') +
+    (can && (wait || !po) ? '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal();' + (po ? 'openQuote(\'' + esc(no) + '\')' : 'openChalan(' + Number(d.poRow) + ')') + '">✏️ Edit</button>' : '') +
+    (wait && can ? '<div style="height:8px"></div><button class="btn ghost" style="color:#c62828" onclick="quoteCancelGo(\'' + esc(no) + '\')">Cancel this purchase order</button>' : '') +
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Close</button>');
+  var mine = DOCP;
+  pdfLib().then(function () {
+    if (DOCP !== mine) return;
+    mine.blob = po ? poPdf(d) : chalanPdf(d);
+    if ($('dp_pdf')) { $('dp_pdf').textContent = '📄 PDF is ready.'; $('dp_btn').classList.remove('hide'); }
+  }).catch(function (e) { if ($('dp_pdf')) $('dp_pdf').innerHTML = '<span style="color:#c62828">' + esc(e.message) + '</span>'; });
+}
+function docName() { var d = getDoc(DOCP.kind, DOCP.no); return (DOCP.kind === 'PO' ? 'Purchase Order ' : 'Sales Chalan ') + d.no.replace(/\//g, '-') + ' ' + d.party.replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 40) + '.pdf'; }
+function docDown() {
+  var u = URL.createObjectURL(DOCP.blob), a = document.createElement('a');
+  a.href = u; a.download = docName(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+  toast('PDF downloaded ✔', 3000);
+}
+function docText() {
+  var d = getDoc(DOCP.kind, DOCP.no), po = DOCP.kind === 'PO', b = d.items[0].batches || [];
+  return (po ? '*Purchase Order ' : '*Sales Chalan ') + d.no + '*\nCellartgen Lab Pvt. Ltd.\n\nDear ' + d.party + ',\n' + (po ? 'Please find the purchase order for ' : 'Your order is ready. Please find the sales chalan for ') + d.items.map(function (x) { return x.brand; }).join(', ') + '.\n\n' +
+    (po ? '' : b.map(function (x) { return 'Batch ' + x.no + ', Expiry ' + mmyy(x.exp); }).join('\n') + '\n') + 'Total with GST: ' + rs(d.total) + '\n' +
+    (po ? '*Advance Payable: ' + rs(d.advance) + '*\n\nKindly make the advance payment, so that we can start your order.' : (d.advPaid ? 'Advance received: ' + rs(d.advPaid) + '\n' : '') + '*Balance: ' + rs(d.balance) + '*');
+}
+function docWa() {
+  var d = getDoc(DOCP.kind, DOCP.no), text = docText(), file = null;
+  function chat() {
+    var m = String(d.mobile || '').split(/[,\/]/)[0].replace(/[^0-9]/g, '').replace(/^0+/, ''); if (m.length === 10) m = '91' + m;
+    docDown(); window.open('https://wa.me/' + m + '?text=' + encodeURIComponent(text), '_blank');
+    toast('PDF downloaded. Attach it in the WhatsApp chat that has opened.', 6000);
+  }
+  // On a phone the PDF goes directly to WhatsApp through the share menu
+  try { file = new File([DOCP.blob], docName(), { type: 'application/pdf' }); } catch (e) {}
+  if (file && /Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] }))
+    navigator.share({ files: [file], text: text }).catch(function (e) { if (e.name !== 'AbortError') chat(); });
+  else chat();
+}
+function docMailGo() {
+  var em = val('dp_email'), P = DOCP;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.split(',')[0].trim())) { toast('Please enter the party email'); return; }
+  busy(true);
+  b64(P.blob).then(function (x) { return api('docMail', P.kind, P.no, x, em); }).then(function (d) {
+    busy(false); putDoc(P.kind === 'PO' ? DOCS.quotes : DOCS.chalans, d); toast('Email sent to ' + em + ' ✔', 4000); if (VIEW === 'docs') docCards(); docPopup(P.kind, P.no);
+  }).catch(docErr);
+}
+function quoteCancelGo(no) {
+  if (!confirm('Cancel purchase order ' + no + '?')) return;
+  busy(true);
+  api('quoteCancel', no).then(function (q) { busy(false); putDoc(DOCS.quotes, q); closeFinal(); toast('Purchase order cancelled'); if (VIEW === 'docs') docCards(); }).catch(docErr);
+}
+function advPopup(no) {
+  var d = getDoc('PO', no); closeFinal();
+  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">✅ Advance Received</div><div class="muted" style="margin-top:4px">' + esc(no) + ' • ' + esc(d.party) + '</div>' +
+    '<div class="grid2"><div><label>Amount received *</label><input id="a_amt" type="number" step="any" value="' + esc(d.advance) + '"></div><div><label>Date *</label><input id="a_date" type="date" value="' + today() + '"></div></div>' +
+    d.items.map(function (x, i) { var b = BRANDS[x.brand.toUpperCase()]; return '<label>Manufacturer of ' + esc(x.brand) + ' (optional, not shown to the party)</label><input id="a_mfr' + i + '" list="dl_am" value="' + esc(b && b.mfr || '') + '">'; }).join('') + dl('dl_am', LISTS.mfr) +
+    '<div class="sale" style="background:#fff4e0;color:#8a4b00">' + (d.items.length > 1 ? d.items.length + ' POs are' : 'A PO is') + ' now added to the PO list with the status <b>Order Received</b>.' + (d.items.length > 1 ? ' The advance is divided between them by value.' : '') + (d.email ? ' The order confirmation email goes to ' + esc(d.email) + '.' : '') + '</div>' +
+    '<div style="height:12px"></div><button class="btn g" onclick="advGo(\'' + esc(no) + '\')">✔ Yes, Make Order</button><div style="height:8px"></div><button class="btn ghost" onclick="docPopup(\'PO\',\'' + esc(no) + '\')">Back</button>');
+}
+function advGo(no) {
+  var d = getDoc('PO', no), amt = val('a_amt');
+  if (!n(amt)) { toast('Please enter the amount received'); return; }
+  busy(true);
+  api('quoteAdvance', no, { amount: amt, date: val('a_date'), mfr: d.items.map(function (x, i) { return val('a_mfr' + i); }) }).then(function (r) {
+    busy(false); closeFinal(); putDoc(DOCS.quotes, r.quote); r.pos.forEach(replacePO);
+    if (!LISTS.party.some(function (x) { return x.toUpperCase() === d.party.toUpperCase(); })) LISTS.party.push(d.party);
+    toast('Order made ✔ ' + r.quote.orders, 4500);
+    if (USER.perm.list && r.pos.length === 1) openPO(r.pos[0].row); else if (VIEW === 'docs') docCards();
+  }).catch(docErr);
+}
+
+/* ---- the two PDF formats ---- */
+function pt(s) { return String(s == null ? '' : s).replace(/₹/g, 'Rs. ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/•/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/μ/g, 'µ').replace(/\t/g, ' ').replace(/[^\x0a\x20-\x7e\xa0-\xff]/g, ''); }
+function p2(v) { return n(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function words(v) {
+  var A = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'], B = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  function h(x) { return (x > 99 ? A[Math.floor(x / 100)] + ' Hundred ' : '') + (x % 100 < 20 ? A[x % 100] : B[Math.floor(x % 100 / 10)] + ' ' + A[x % 10]); }
+  function w(x) { return (x >= 1e7 ? w(Math.floor(x / 1e7)) + ' Crore ' : '') + (Math.floor(x / 1e5) % 100 ? h(Math.floor(x / 1e5) % 100) + ' Lakh ' : '') + (Math.floor(x / 1e3) % 100 ? h(Math.floor(x / 1e3) % 100) + ' Thousand ' : '') + h(x % 1000); }
+  return (w(Math.round(v)) || 'Zero').replace(/ +/g, ' ').trim() + ' Rupees Only';
+}
+function docKit(o) {
+  var J = window.jspdf.jsPDF, doc = new J({ orientation: o.wide ? 'landscape' : 'portrait', unit: 'mm', format: 'a4', compress: true });
+  var K = { doc: doc, W: doc.internal.pageSize.getWidth(), H: doc.internal.pageSize.getHeight(), y: 0, M: 12, main: o.main, soft: o.soft, line: o.line, accent: o.accent };
+  var INK = [38, 50, 64], GREY = [105, 120, 135]; K.INK = INK; K.GREY = GREY; K.NAVY = [22, 48, 77]; K.IW = K.W - 2 * K.M;
+  K.t = function (s, x, y, size, bold, col, opt) { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor.apply(doc, col || INK); doc.text(typeof s === 'string' ? pt(s) : s, x, y, opt); };
+  K.wrap = function (s, w, size, bold) { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); return doc.splitTextToSize(pt(s), w); };
+  // lines = [[text, bold, size, colour]]; draws them one under another and returns the y after the last line
+  K.block = function (lines, x, y, w) { lines.forEach(function (l) { if (!l || !l[0]) return; var s = l[2] || 8.5, a = K.wrap(l[0], w, s, l[1]); K.t(a, x, y, s, l[1], l[3]); y += a.length * s * 0.42 + (s === 7 ? 1.8 : 0.6); }); return y; };
+  K.height = function (lines, w) { var y = 0; lines.forEach(function (l) { if (!l || !l[0]) return; var s = l[2] || 8.5; y += K.wrap(l[0], w, s, l[1]).length * s * 0.42 + (s === 7 ? 1.8 : 0.6); }); return y; };
+  K.fill = function (c, x, y, w, h, r) { doc.setFillColor.apply(doc, c); if (r) doc.roundedRect(x, y, w, h, r, r, 'F'); else doc.rect(x, y, w, h, 'F'); };
+  K.room = function (h) { if (K.y + h > K.H - 12) { doc.addPage(); K.y = 16; } };
+  K.head = function (title, sub) {
+    K.y = o.wide ? 9.5 : 12;
+    if (LOGO) { var h = o.wide ? 14 : 16, w = h * LOGO.w / LOGO.h; try { doc.addImage(LOGO.url, 'PNG', K.M, K.y, w, h, 'cglogo', 'FAST'); } catch (e) {} }
+    K.t(title, K.W - K.M, K.y + 8.5, 21, true, K.main, { align: 'right' }); K.t(sub, K.W - K.M, K.y + 14, 8.5, false, GREY, { align: 'right' });
+    K.y += o.wide ? 16.5 : 20;
+  };
+  // a strip of small label / value boxes
+  K.meta = function (list) {
+    list = list.filter(function (r) { return r[1]; });
+    var w = K.IW / list.length, a = list.map(function (r) { return K.wrap(r[1], w - 6, 9, true); }), h = 8 + Math.max.apply(null, a.map(function (x) { return x.length; })) * 3.9;
+    K.fill(K.main, K.M, K.y, K.IW, h, 1.5);
+    list.forEach(function (r, i) {
+      var x = K.M + i * w;
+      if (i) { doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.15); doc.line(x, K.y + 2.5, x, K.y + h - 2.5); }
+      K.t(r[0].toUpperCase(), x + 3.5, K.y + 4.6, 6.3, false, [215, 232, 242]); K.t(a[i], x + 3.5, K.y + 9, 9, true, [255, 255, 255]);
+    });
+    K.y += h + 4;
+  };
+  K.cards = function (cs, gap) {
+    var w = (K.IW - gap * (cs.length - 1)) / cs.length, h = 0;
+    cs.forEach(function (c) { h = Math.max(h, K.height(c[1], w - 9)); }); h += 10;
+    cs.forEach(function (c, i) {
+      var x = K.M + i * (w + gap);
+      K.fill(K.soft, x, K.y, w, h, 1.5); K.fill(K.main, x, K.y + 1.5, 1, h - 3);
+      K.t(c[0], x + 5, K.y + 5, 7, true, K.main); K.block(c[1], x + 5, K.y + 10, w - 9);
+    });
+    K.y += h + 5;
+  };
+  // Product table. The brand name (first line of the product cell) is printed in bold.
+  K.table = function (opt, pcol, pw) {
+    var names = {}, done = {}, vp = o.wide ? 1.7 : 2.4;
+    opt.body.forEach(function (row, i) {
+      var c = row[pcol], o2 = c && c.brand ? c : null; if (!o2) return;
+      var a = K.wrap(o2.brand, pw - 5.5, 9, true); names[i] = a;
+      var txt = a.map(function () { return ' '; }).join('\n') + (o2.rest ? '\n' + pt(o2.rest) : '');
+      row[pcol] = o2.rowSpan ? { content: txt, rowSpan: o2.rowSpan } : txt;
+    });
+    var base = { startY: K.y, margin: { left: K.M, right: K.M, top: 16, bottom: 17 }, theme: 'plain',
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: { top: vp, bottom: vp, left: 2, right: 2 }, textColor: INK, valign: 'top', lineColor: K.line, lineWidth: { bottom: 0.2 } },
+      headStyles: { fillColor: K.NAVY, textColor: 255, fontSize: 7.3, halign: 'center', valign: 'middle', lineWidth: 0 },
+      footStyles: { fillColor: K.soft, textColor: K.NAVY, fontSize: 8.5, halign: 'right', lineWidth: 0 }, showFoot: 'lastPage',
+      didDrawCell: function (d) {
+        if (d.section !== 'body' || d.column.index !== pcol || !names[d.row.index] || done[d.row.index]) return;
+        done[d.row.index] = 1; K.t(names[d.row.index], d.cell.x + 2, d.cell.y + vp + 2.3, 9, true, K.NAVY);
+      } };
+    doc.autoTable(Object.assign(base, opt)); K.y = doc.lastAutoTable.finalY + 5;
+  };
+  // right side: amounts, returns the y after the last line
+  K.totals = function (rows, x, y) {
+    var R = K.W - K.M;
+    rows.forEach(function (r) {
+      if (r[2]) { y += 0.8; K.fill(r[3], x, y, R - x, 9.5, 1.5); K.t(r[0], x + 4, y + 6.2, 10, true, r[4]); K.t(r[1], R - 4, y + 6.2, 11.5, true, r[4], { align: 'right' }); y += 11; }
+      else { K.t(r[0], x + 4, y + 4, 9, false, GREY); K.t(r[1], R - 4, y + 4, 9, false, null, { align: 'right' }); y += 5.6; }
+    });
+    return y;
+  };
+  K.sign = function (office, left, right) { // right = x of the right end (page margin if not given)
+    var R = right || K.W - K.M, w = right ? 56 : 62;
+    K.t("For " + office, R, K.y + 3, 8.5, true, K.NAVY, { align: 'right' });
+    doc.setDrawColor.apply(doc, GREY); doc.setLineWidth(0.25); doc.line(R - w, K.y + 14, R, K.y + 14); K.t('Authorised Signatory', R, K.y + 18, 8, false, GREY, { align: 'right' });
+    if (left) { doc.line(K.M, K.y + 14, K.M + w, K.y + 14); K.t(left, K.M, K.y + 18, 8, false, GREY); }
+  };
+  K.done = function (txt, off) {
+    var c = doc.getNumberOfPages();
+    for (var i = 1; i <= c; i++) {
+      doc.setPage(i);
+      K.fill(K.main, 0, 0, K.W, 4.5); K.fill(K.accent, 0, 4.5, K.W, 1);
+      if (LOGO) { try { var ww = K.W * 0.5, wh = ww * LOGO.h / LOGO.w; doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.04 })); doc.addImage(LOGO.url, 'PNG', (K.W - ww) / 2, K.H * 0.55 - wh / 2, ww, wh, 'cglogo', 'FAST'); doc.restoreGraphicsState(); } catch (e) {} }
+      K.fill(K.accent, 0, K.H - 10, K.W, 0.8); K.fill(K.main, 0, K.H - 9.2, K.W, 9.2);
+      K.t('cellartgen.in' + (off.phone ? '   |   ' + off.phone : '') + (off.email ? '   |   ' + off.email : ''), K.M, K.H - 3.6, 8, false, [255, 255, 255]);
+      K.t(txt + '   |   Page ' + i + ' of ' + c, K.W - K.M, K.H - 3.6, 8, false, [255, 255, 255], { align: 'right' });
+    }
+    return doc.output('blob');
+  };
+  return K;
+}
+function officeLines(o, wide) { return [[o.name, true, 10.5, [22, 48, 77]], [o.addr], [(o.phone ? 'Phone: ' + o.phone : '') + (wide && o.email ? '   Email: ' + o.email : '')], [!wide && o.email ? 'Email: ' + o.email : ''], ['GSTIN: ' + o.gstin, true], [(o.dl ? (wide ? 'D.L.: ' : 'Drug Licence: ') + o.dl : '') + (wide && o.fssai ? (o.dl ? '   ' : '') + 'FSSAI: ' + o.fssai : '')], [!wide && o.fssai ? 'FSSAI: ' + o.fssai : '']]; }
+function partyLines(d, wide) { return [[d.party, true, 10.5, [22, 48, 77]], [d.addr], [(d.mobile ? 'Phone: ' + d.mobile : '') + (wide && d.email ? '   Email: ' + d.email : '')], [!wide && d.email ? 'Email: ' + d.email : ''], [d.gstin ? 'GSTIN: ' + d.gstin : 'GSTIN: Not registered', true], ['State: ' + d.state], [(d.dl20 ? 'D.L. 20B: ' + d.dl20 : '') + (d.dl21 ? (d.dl20 ? '   ' : 'D.L. ') + '21B: ' + d.dl21 : '')]]; }
+function totalRows(c) {
+  var r = [['Taxable Amount', p2(c.taxable)]];
+  if (c.intra) r.push(['CGST', p2(c.tax / 2)], ['SGST', p2(c.tax / 2)]); else r.push(['IGST', p2(c.tax)]);
+  if (c.round) r.push(['Round Off', (c.round > 0 ? '+' : '') + p2(c.round)]);
+  return r;
+}
+function docTerms(k) { return String(DOCS.settings.opt[k] || '').split('\n').map(function (x) { return x.trim(); }).filter(String); }
+function bankLines(b, col) { return [['BANK DETAILS FOR PAYMENT', true, 7, col], [b.name, true, 9], [b.bank], ['Account No.: ' + b.acc, true, 9.5], ['IFSC Code: ' + b.ifsc, true, 9.5]]; }
+
+// Format 1: Purchase Order (portrait, blue) with the advance to be paid
+function poPdf(d) {
+  var K = docKit({ main: [10, 100, 170], soft: [240, 247, 252], line: [205, 220, 233], accent: [125, 206, 110] }), doc = K.doc, W = K.W, M = K.M, IW = K.IW, c = docCalc(d), idx = 0;
+  K.head('PURCHASE ORDER', 'Proforma for order confirmation');
+  K.meta([['PO No.', d.no], ['Date', dmy(d.date)], ['Place of Supply', d.state.slice(3)], ['Contact Person', d.mr]]);
+  K.cards([['FROM', officeLines(d.office)], ['ORDER FOR', partyLines(d)]], 5);
+  K.table({ rowPageBreak: 'avoid',
+    head: [['#', { content: 'Product', styles: { halign: 'left' } }, 'HSN', 'MRP', 'Qty', 'Rate', 'Taxable', 'GST', 'Amount']],
+    body: c.lines.map(function (l) {
+      var it = l.item === undefined ? null : d.items[l.item];
+      var rest = it ? (it.comp ? [it.comp] : []).concat([['Packing', it.packing], ['Foil', it.foil], ['Carton / Label', it.carton]].filter(function (x) { return x[1] && x[1] !== 'N/A'; }).map(function (x) { return x[0] + ': ' + x[1]; })).join('\n') : '';
+      return [++idx, { brand: l.name, rest: rest }, l.hsn || '-', it && !blankV(it.mrp) ? p2(it.mrp) : '-', l.charge ? '-' : l.qty.toLocaleString('en-IN'), l.charge ? '-' : p2(l.rate), p2(l.taxable), p2(l.tax) + '\n(' + l.gst + '%)', p2(l.amount)];
+    }),
+    columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: IW - 134 }, 2: { cellWidth: 18, halign: 'center' }, 3: { cellWidth: 15, halign: 'right' }, 4: { cellWidth: 15, halign: 'right' }, 5: { cellWidth: 16, halign: 'right' }, 6: { cellWidth: 21, halign: 'right' }, 7: { cellWidth: 18, halign: 'right' }, 8: { cellWidth: 23, halign: 'right', fontStyle: 'bold' } } }, 1, IW - 134);
+  var tx = M + IW * 0.54, lw = IW * 0.5, bl = bankLines(d.bank, K.main), bh = K.height(bl, lw - 10) + 8, wl = [['AMOUNT IN WORDS', true, 7, K.main], [words(c.total), true, 9]], wh = K.height(wl, lw) + 3;
+  K.room(Math.max(wh + bh, 62));
+  var y0 = K.y, ry = K.totals(totalRows(c).concat([['Total (with GST)', 'Rs. ' + p2(c.total), 1, K.NAVY, [255, 255, 255]], ['Advance Payable', 'Rs. ' + p2(c.advance), 1, [255, 236, 200], [138, 75, 0]], ['Balance after advance', 'Rs. ' + p2(c.total - c.advance)]]), tx, y0);
+  K.block(wl, M, y0 + 4, lw);
+  doc.setDrawColor.apply(doc, K.line); doc.setLineWidth(0.3); doc.roundedRect(M, y0 + wh + 2, lw, bh, 1.5, 1.5, 'S'); K.block(bl, M + 5, y0 + wh + 7.5, lw - 10);
+  K.y = Math.max(ry, y0 + wh + 2 + bh) + 6;
+  var T = [['TERMS', true, 7, K.main]].concat(docTerms('PO TERMS').map(function (x, i) { return [(i + 1) + '. ' + x, false, 8]; }), d.note ? [['Note: ' + d.note, true, 8]] : []);
+  K.room(Math.max(K.height(T, IW - 75), 22) + 2);
+  K.block(T, M, K.y + 3, IW - 75); K.sign(d.office.name);
+  return K.done('Purchase Order ' + d.no, d.office);
+}
+
+// Format 2: Sales Chalan (landscape, green) with batch no. and expiry
+function chalanPdf(d) {
+  var K = docKit({ wide: true, main: [30, 107, 45], soft: [241, 248, 242], line: [200, 219, 203], accent: [0, 166, 230] }), doc = K.doc, W = K.W, M = K.M, IW = K.IW, c = docCalc(d), it = d.items[0];
+  K.head('SALES CHALAN', 'Goods ready for dispatch');
+  K.meta([['Chalan No.', d.no], ['Date', dmy(d.date)], ['Order No.', d.poNo + (d.poDate ? ' (' + dmy(d.poDate) + ')' : '')], ['Place of Supply', d.state.slice(3)], ['Transport', d.transport], ['Shippers / Boxes', d.cases], ['E-way Bill No.', d.eway]]);
+  K.cards([['FROM', officeLines(d.office, 1)], ['BILL TO', partyLines(d, 1)], ['SHIP TO', d.shipTo ? [[d.shipTo]] : [[d.party, true, 10.5, K.NAVY], [d.addr]]]], 4);
+  // one row for each batch; the amounts are in the first row of the product
+  var p = c.lines[0], idx = 1, body = [], nb = it.batches.length, span = nb <= 6 ? nb : 1; // many batches: no merged cells, so that the table can continue on the next page
+  it.batches.forEach(function (b, i) {
+    function first(v) { return { content: v, rowSpan: span }; }
+    var row = i ? (span > 1 ? [] : ['', '', '', '']) : [first(1), { brand: it.brand, rest: it.comp, rowSpan: span }, first(p.hsn || '-'), first(pt(it.packing || '-'))];
+    row.push({ content: pt(b.no), styles: { fontStyle: 'bold', textColor: K.main } }, mmyy(b.mfg) || '-', { content: mmyy(b.exp), styles: { fontStyle: 'bold', textColor: K.main } }, n(b.qty).toLocaleString('en-IN'));
+    if (!i) row.push(first(blankV(it.mrp) ? '-' : p2(it.mrp)), first(p2(p.rate)), first(p2(p.taxable)), first(p2(p.tax) + '\n(' + p.gst + '%)'), first(p2(p.amount)));
+    else if (span === 1) row.push('', '', '', '', '');
+    body.push(row);
+  });
+  c.lines.slice(1).forEach(function (l) { body.push([++idx, { brand: l.name }, l.hsn || '-', '-', '-', '-', '-', '-', '-', '-', p2(l.taxable), p2(l.tax) + '\n(' + l.gst + '%)', p2(l.amount)]); });
+  function R(w, b) { return { cellWidth: w, halign: 'right', fontStyle: b ? 'bold' : 'normal' }; } function C(w) { return { cellWidth: w, halign: 'center' }; }
+  K.table({ head: [['#', { content: 'Product', styles: { halign: 'left' } }, 'HSN', 'Packing', 'Batch No.', 'Mfg.', 'Expiry', 'Qty', 'MRP', 'Rate', 'Taxable', 'GST', 'Amount']], body: body,
+    foot: [['', { content: 'Total', styles: { halign: 'left' } }, '', '', '', '', '', n(it.qty).toLocaleString('en-IN'), '', '', p2(c.taxable), p2(c.tax), p2(c.exact)]],
+    columnStyles: { 0: C(8), 1: { cellWidth: IW - 224 }, 2: C(18), 3: C(23), 4: C(26), 5: C(16), 6: C(16), 7: R(17), 8: R(16), 9: R(17), 10: R(23), 11: R(20), 12: R(24, 1) } }, 1, IW - 224);
+  var gw = IW * 0.53, bw = gw, cl = [['Amount in words: ' + words(c.total), true, 8.5, K.NAVY]].concat(docTerms('CHALAN TERMS').map(function (t) { return [t, false, 8]; }), d.note ? [['Note: ' + d.note, true, 8]] : []);
+  var bal = c.total - n(d.advPaid), rows = totalRows(c).concat([['Total (with GST)', 'Rs. ' + p2(c.total), n(d.advPaid) ? 0 : 1, K.NAVY, [255, 255, 255]]]);
+  if (n(d.advPaid)) rows = totalRows(c).concat([['Total (with GST)', 'Rs. ' + p2(c.total), 1, K.NAVY, [255, 255, 255]], ['Less: Advance Received', '- ' + p2(d.advPaid)]]);
+  rows.push([bal < 0 ? 'Excess Advance' : 'Balance Payable', 'Rs. ' + p2(Math.abs(bal)), 1, K.main, [255, 255, 255]]);
+  var rh = rows.reduce(function (a, r) { return a + (r[2] ? 11.8 : 5.6); }, 0), lh = 7 + c.groups.length * 5.2 + 15 + K.height(cl, bw) + 18;
+  K.room(Math.max(rh, lh));
+  var y0 = K.y;
+  doc.autoTable({ startY: y0, margin: { left: M, right: W - M - gw, bottom: 15 }, theme: 'plain', styles: { fontSize: 7.5, cellPadding: { top: 1.1, bottom: 1.1, left: 2, right: 2 }, halign: 'right', textColor: K.INK, lineColor: K.line, lineWidth: { bottom: 0.2 } }, headStyles: { fillColor: K.soft, textColor: K.main, halign: 'right' }, columnStyles: { 0: { halign: 'left' } },
+    head: [[{ content: 'GST Summary (HSN)', styles: { halign: 'left' } }].concat(c.intra ? ['Taxable', 'CGST', 'SGST', 'Total GST'] : ['Taxable', 'IGST', 'Total GST'])],
+    body: c.groups.map(function (g) { return c.intra ? [g.hsn || '-', p2(g.taxable), p2(g.tax / 2) + ' (' + g.gst / 2 + '%)', p2(g.tax / 2) + ' (' + g.gst / 2 + '%)', p2(g.tax)] : [g.hsn || '-', p2(g.taxable), p2(g.tax) + ' (' + g.gst + '%)', p2(g.tax)]; }) });
+  var ly = doc.lastAutoTable.finalY + 3;
+  doc.setDrawColor.apply(doc, K.line); doc.setLineWidth(0.3); doc.roundedRect(M, ly, bw, 12, 1.5, 1.5, 'S');
+  K.t('BANK DETAILS', M + 4, ly + 4.7, 7, true, K.main); K.t(d.bank.name + ', ' + d.bank.bank, M + 30, ly + 4.7, 8, false, null, { maxWidth: bw - 33 });
+  K.t('A/c No.: ' + d.bank.acc + '     IFSC: ' + d.bank.ifsc, M + 30, ly + 9.4, 9, true);
+  ly = K.block(cl, M, ly + 16.5, bw);
+  K.totals(rows, M + gw + 12, y0); K.y = ly;
+  K.sign(d.office.name, "Receiver's Signature and Stamp", M + gw);
+  return K.done('Sales Chalan ' + d.no, d.office);
+}
+
 /* ---------- CRM (MR-wise daily calling) ---------- */
-var CRM = null, CF = { tab: 'today', q: '', lead: 'ALL', mr: 'ALL', cat: 'ALL', days: 30 };
-var NO_ANSWER = ['Not Answered', 'Busy', 'Switched Off', 'Call Back Later'];
+var CRM = null, CF = { tab: 'today', q: '', lead: 'ALL', res: 'ALL', mr: 'ALL', cat: 'ALL', days: 30 };
+var WA_DONE = ['Call Not Picked - WhatsApp Follow-up Done', 'Busy - WhatsApp Follow-up Done', 'Switched Off - WhatsApp Follow-up Done', 'Not Connected - WhatsApp Follow-up Done'];
+var NO_ANSWER = ['Call Not Picked', 'Not Answered', 'Busy', 'Switched Off', 'Call Not Connected', 'Call Disconnected', 'Call Back Later'].concat(WA_DONE);
+var BAD_NUMBER = ['Wrong Number', 'Number Not in Service'];
+var TALKED = ['Connected', 'Interested', 'Query Sent on WhatsApp', 'Rate Shared', 'Product List Shared', 'Order Confirmed', 'Not Required', 'Not Required - Details Sent on WhatsApp', 'Not Interested'];
+function isTalk(r) { return TALKED.indexOf(r) !== -1; } // counted as a connected call
+function resLabel(r) { return r === 'Connected' ? 'Connected - Other' : r; }
+function resColor(r) {
+  r = r || '';
+  if (r === 'Interested' || r === 'Order Confirmed') return ['#e3f6e5', '#1e6b2d'];
+  if (r === 'Not Interested' || BAD_NUMBER.indexOf(r) !== -1) return ['#ffe3e3', '#c62828'];
+  if (r.indexOf('Not Required') === 0) return ['#eceff1', '#546e7a'];
+  if (NO_ANSWER.indexOf(r) !== -1) return ['#fff4e0', '#8a4b00'];
+  return ['#e8f1fb', '#0a64aa'];
+}
+function resBadge(r) { var c = resColor(r); return r ? '<span class="badge" style="background:' + c[0] + ';color:' + c[1] + '">📞 ' + esc(resLabel(r)) + '</span>' : ''; }
 function daysSince(dt) { if (!dt) return null; var a = new Date(dt.slice(0, 10) + 'T00:00:00'), b = new Date(CRM.today + 'T00:00:00'); return Math.round((b - a) / 86400000); }
 function ageTag(c) {
   var d = daysSince(c.lastCall);
@@ -1427,7 +2042,7 @@ function drawCRM() {
   var due = vis.filter(function (c) { return c.next && c.next <= T && c.lead !== 'Not Interested'; });
   h += '<div class="kpis">' + kpi('Customers', cnt(vis.length), 'hero', '👥') + kpi('Calls Today', cnt(callsToday.length), 'good', '📞') +
     kpi('Follow-ups Due', cnt(due.length), due.length ? 'warn' : '', '⏰') +
-    kpi('Connected Today', cnt(callsToday.filter(function (k) { return k.result === 'Connected'; }).length), '', '✅') +
+    kpi('Connected Today', cnt(callsToday.filter(function (k) { return isTalk(k.result); }).length), '', '✅') +
     kpi('Recall Pending', cnt(rec.length), rec.length ? 'warn' : '', '🔁') +
     kpi('Not Called ' + CF.days + '+ Days', cnt(neg.length), neg.length ? 'warn' : '', '⚠️') + '</div>';
   if (CRM.all) {
@@ -1444,7 +2059,7 @@ function drawCRM() {
   if (CF.tab === 'today') {
     if (CRM.all) {
       var by = {};
-      CRM.calls.forEach(function (k) { if (k.time.slice(0, 10) !== T) return; var m = k.mr || '—'; if (!by[m]) by[m] = [0, 0]; by[m][0]++; if (k.result === 'Connected') by[m][1]++; });
+      CRM.calls.forEach(function (k) { if (k.time.slice(0, 10) !== T) return; var m = k.mr || '—'; if (!by[m]) by[m] = [0, 0]; by[m][0]++; if (isTalk(k.result)) by[m][1]++; });
       h += '<h2>Today\'s Calls – MR-wise</h2><div class="card tbl"><table><tr><th>MR</th><th>Calls</th><th>Connected</th></tr>' +
         (Object.keys(by).length ? Object.keys(by).sort().map(function (m) { return '<tr onclick="CF.mr=\'' + esc(m) + '\';CF.tab=\'calls\';drawCRM()"><td>' + esc(m) + '</td><td>' + by[m][0] + '</td><td>' + by[m][1] + '</td></tr>'; }).join('')
           : '<tr><td colspan="3" class="muted">No calls entered today yet</td></tr>') + '</table></div>';
@@ -1461,7 +2076,7 @@ function drawCRM() {
       h += '<h2>MR-wise Pending</h2><div class="card tbl"><table><tr><th>MR</th><th>Customers</th><th>Recall</th><th>No call ' + CF.days + 'd+</th></tr>' +
         Object.keys(bm).sort().map(function (m) { return '<tr onclick="CF.mr=\'' + esc(m) + '\';drawCRM()"><td>' + esc(m) + '</td><td>' + bm[m][0] + '</td><td style="color:' + (bm[m][1] ? '#d96600' : '#1e6b2d') + '">' + bm[m][1] + '</td><td style="color:' + (bm[m][2] ? '#c62828' : '#1e6b2d') + ';font-weight:700">' + bm[m][2] + '</td></tr>'; }).join('') + '</table></div>';
     }
-    h += '<h2>🔁 Recall Pending (' + rc.length + ')</h2><div class="muted" style="margin-bottom:8px">Last call was Not Answered / Busy / Switched Off / Call Back Later and nobody called again.</div>' +
+    h += '<h2>🔁 Recall Pending (' + rc.length + ')</h2><div class="muted" style="margin-bottom:8px">Last call was not picked, busy, switched off, not connected or call back later, and nobody called again.</div>' +
       (rc.length ? rc.slice(0, 200).map(custCard).join('') + more(rc) : '<div class="card center muted">No recall pending 👍</div>');
     h += '<h2>⚠️ Not Called for Long</h2><div class="filters"><span class="muted">Not called for</span><select onchange="CF.days=Number(this.value);drawCRM()">' +
       [7, 15, 30, 60, 90].map(function (d) { return '<option value="' + d + '"' + (CF.days === d ? ' selected' : '') + '>' + d + '+ days</option>'; }).join('') + '</select></div>' +
@@ -1470,15 +2085,19 @@ function drawCRM() {
   } else if (CF.tab === 'cust') {
     h += '<div class="filters"><input placeholder="🔍 Search name, mobile, city" value="' + esc(CF.q) + '" oninput="CF.q=this.value;drawCustList()" style="flex:2">' +
       '<select onchange="CF.lead=this.value;drawCustList()"><option value="ALL">All Status</option>' + CRM.leads.map(function (l) { return '<option' + (CF.lead === l ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="filters"><select onchange="CF.res=this.value;drawCustList()"><option value="ALL">All Call Results</option><option value="NONE"' + (CF.res === 'NONE' ? ' selected' : '') + '>Not called yet</option>' +
+      CRM.results.map(function (r) { return '<option value="' + esc(r) + '"' + (CF.res === r ? ' selected' : '') + '>' + esc(resLabel(r)) + '</option>'; }).join('') + '</select></div>' +
       '<button class="btn g" onclick="custForm()">＋ Add New Customer</button><div style="height:10px"></div><div id="custlist"></div>';
   } else {
     var ks = CRM.calls.filter(function (k) { return visIds[k.id] && inPeriod(k.time); });
-    var kby = {}; ks.forEach(function (k) { var m = k.mr || '—'; if (!kby[m]) kby[m] = [0, 0]; kby[m][0]++; if (k.result === 'Connected') kby[m][1]++; });
+    var kby = {}; ks.forEach(function (k) { var m = k.mr || '—'; if (!kby[m]) kby[m] = [0, 0]; kby[m][0]++; if (isTalk(k.result)) kby[m][1]++; });
     h += '<div class="filters">' + monthSelect('fcr') + '</div>' + periodNote() + '<div class="muted" style="margin-bottom:6px">Call history is kept in the app for the last 90 days (full history is in the CRM CALLS sheet).</div>';
     if (CRM.all && ks.length) h += '<div class="card tbl"><table><tr><th>MR</th><th>Calls</th><th>Connected</th></tr>' + Object.keys(kby).sort().map(function (m) { return '<tr><td>' + esc(m) + '</td><td>' + kby[m][0] + '</td><td>' + kby[m][1] + '</td></tr>'; }).join('') + '</table></div>';
+    var kr = {}; ks.forEach(function (k) { kr[k.result] = (kr[k.result] || 0) + 1; });
+    if (ks.length) h += '<div class="card tbl"><table><tr><th>Call Result</th><th>Calls</th></tr>' + Object.keys(kr).sort(function (a, b) { return kr[b] - kr[a]; }).map(function (r) { return '<tr><td>' + resBadge(r) + '</td><td>' + kr[r] + '</td></tr>'; }).join('') + '</table></div>';
     h += '<h2>Calls – ' + ks.length + '</h2>' + (ks.length ? ks.slice(0, 300).map(function (k) {
       return '<div class="card" style="padding:12px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(k.name) + '</b><span class="muted">' + dmy(k.time.slice(0, 10)) + ' ' + k.time.slice(11) + '</span></div>' +
-        '<div class="muted">' + esc(k.mr) + ' • ' + esc(k.result) + (k.next ? ' • Next: ' + dmy(k.next) : '') + '</div>' + leadBadge(k.lead) +
+        '<div class="muted">' + esc(k.mr) + ' • ' + esc(resLabel(k.result)) + (k.next ? ' • Next: ' + dmy(k.next) : '') + '</div>' + leadBadge(k.lead) +
         (k.remark ? '<div style="margin-top:6px">' + esc(k.remark) + '</div>' : '') + '</div>';
     }).join('') : '<div class="card center muted">No calls yet</div>');
   }
@@ -1489,6 +2108,7 @@ function drawCustList() {
   var q = CF.q.toLowerCase().trim();
   var L = crmVisible().filter(function (c) {
     if (CF.lead !== 'ALL' && c.lead !== CF.lead) return false;
+    if (CF.res !== 'ALL' && (CF.res === 'NONE' ? !!c.lastCall : c.lastResult !== CF.res)) return false;
     return !q || (c.name + ' ' + c.contact + ' ' + c.mobile + ' ' + c.city + ' ' + c.state + ' ' + c.id).toLowerCase().indexOf(q) !== -1;
   });
   L.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
@@ -1501,14 +2121,14 @@ function custCard(c) {
   return '<div class="card" style="padding:14px;margin-bottom:10px">' +
     '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b style="color:#1b3a5a">' + esc(c.name) + '</b>' +
     '<div class="muted">' + esc(c.id) + (c.contact ? ' • ' + esc(c.contact) : '') + (c.city ? ' • ' + esc(c.city) : '') + (CRM.all ? ' • ' + (c.mr ? esc(c.mr) : '<span style="color:#d96600">No MR</span>') : '') + '</div></div>' + leadBadge(c.lead) + '</div>' +
-    '<div style="margin-top:6px">' + ageTag(c) + '</div>' +
+    '<div style="margin-top:6px">' + ageTag(c) + (c.lastCall ? ' ' + resBadge(c.lastResult) : '') + '</div>' +
     (CRM.cats ? '<div data-cat="' + c.row + '" style="display:flex;gap:6px;margin-top:8px">' + catChips(c) + '</div>' : '') +
     (c.next ? '<div style="margin-top:6px;' + (over ? 'color:#c62828;font-weight:700' : '') + '">⏰ Next follow-up: ' + dmy(c.next) + (over ? ' (overdue)' : '') + '</div>' : '') +
-    (c.lastCall ? '<div class="muted" style="margin-top:4px">Last call: ' + dmy(c.lastCall.slice(0, 10)) + ' – ' + esc(c.lastResult) + (c.lastRemark ? ' – ' + esc(c.lastRemark) : '') + '</div>' : '') +
+    (c.lastCall ? '<div class="muted" style="margin-top:4px">Last call: ' + dmy(c.lastCall.slice(0, 10)) + (c.lastRemark ? ' – ' + esc(c.lastRemark) : '') + '</div>' : '') +
     '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
     (d ? '<a class="btn ghost" style="flex:1;width:auto;text-align:center;text-decoration:none;padding:9px" href="tel:' + esc(d) + '">📞 Call</a>' +
       '<a class="btn ghost" style="flex:1;width:auto;text-align:center;text-decoration:none;padding:9px" target="_blank" href="https://wa.me/' + w + '">💬</a>' : '<span class="muted" style="flex:1">No mobile</span>') +
-    '<button class="btn" style="flex:1.4;width:auto;padding:9px" onclick="callForm(' + c.row + ')">📝 Log Call</button>' +
+    '<button class="btn" style="flex:1.4;width:auto;padding:9px" onclick="callForm(' + c.row + ')">📝 Result</button>' +
     '<button class="btn ghost" style="width:auto;padding:9px 12px" onclick="custForm(' + c.row + ')">✏️</button></div></div>';
 }
 function findCust(row) { for (var i = 0; i < CRM.customers.length; i++) if (CRM.customers[i].row === row) return CRM.customers[i]; return null; }
@@ -1521,18 +2141,37 @@ function crmPopup(html) {
 function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function callForm(row) {
   var c = findCust(row);
-  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">📝 Log Call</div><div class="muted" style="margin-top:4px">' + esc(c.name) + (c.mobile ? ' • ' + esc(c.mobile) : '') + '</div>' +
-    '<label>Call Result *</label>' + sel('k_res', CRM.results, '', true).replace('<select ', '<select onchange="resChange()" ') +
-    '<label>Lead Status</label>' + sel('k_lead', CRM.leads, c.lead, true) +
+  function grp(t, list) {
+    list = list.filter(function (r) { return CRM.results.indexOf(r) !== -1; }); if (!list.length) return '';
+    return '<label>' + t + '</label><div style="display:flex;flex-wrap:wrap;gap:8px">' + list.map(function (r) {
+      return '<span class="reschip" data-r="' + esc(r) + '" onclick="pickRes(this,' + row + ')" style="cursor:pointer;padding:10px 12px;border-radius:12px;font-size:13px;font-weight:700;border:1px solid #cfdbe7;background:#fff;color:#1b3a5a">' + esc(WA_DONE.indexOf(r) !== -1 ? r.replace(' - WhatsApp Follow-up Done', ' + WhatsApp') : resLabel(r)) + '</span>';
+    }).join('') + '</div>';
+  }
+  var talk = ['Interested', 'Query Sent on WhatsApp', 'WhatsApp SMS Sent', 'Rate Shared', 'Product List Shared', 'Order Confirmed', 'Call Back Later', 'Not Required', 'Not Required - Details Sent on WhatsApp', 'Not Interested', 'Connected'];
+  var other = CRM.results.filter(function (r) { return talk.indexOf(r) === -1 && NO_ANSWER.indexOf(r) === -1 && BAD_NUMBER.indexOf(r) === -1; });
+  crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">📝 Call Result</div><div class="muted" style="margin-top:4px">' + esc(c.name) + (c.mobile ? ' • ' + esc(c.mobile) : '') + '</div>' +
+    '<input type="hidden" id="k_res">' + grp('Customer reply / WhatsApp', talk.concat(other)) + grp('Call not picked / not connected', NO_ANSWER.filter(function (r) { return r !== 'Call Back Later' && WA_DONE.indexOf(r) === -1; })) + grp('No call, but follow-up done on WhatsApp', WA_DONE) + grp('Number problem', BAD_NUMBER) +
     '<label>Remarks (what the customer said)</label><textarea id="k_rem" placeholder="e.g. Wants quotation for 10x10 Alu-Alu, will confirm next week"></textarea>' +
-    '<label>Next Follow-up Date</label><input id="k_next" type="date" value="' + addDays(3) + '">' +
-    '<div style="height:12px"></div><button class="btn g" onclick="saveCall(' + row + ')">💾 Save Call</button>' +
+    '<div class="grid2"><div><label>Lead Status</label>' + sel('k_lead', CRM.leads, c.lead, true) + '</div>' +
+    '<div><label>Next Follow-up</label><input id="k_next" type="date" value="' + addDays(3) + '"></div></div>' +
+    '<div style="position:sticky;bottom:-16px;background:#fff;padding:10px 0"><button class="btn g" onclick="saveCall(' + row + ')">💾 Save Call</button></div>' +
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeFinal()">Cancel</button>');
 }
-function resChange() {
-  var r = val('k_res');
-  if (NO_ANSWER.indexOf(r) !== -1) { $('k_next').value = addDays(1); toast('Next follow-up set to tomorrow – please call again'); }
-  else if (r === 'Connected') $('k_next').value = addDays(3);
+// Picking a result also suggests the next follow-up date and the lead status. Both can be changed before saving.
+function pickRes(el, row) {
+  var r = el.dataset.r, c = findCust(row), lead = c.lead;
+  $('k_res').value = r;
+  document.querySelectorAll('.reschip').forEach(function (e) {
+    var on = e === el; e.style.background = on ? '#0a64aa' : '#fff'; e.style.color = on ? '#fff' : '#1b3a5a'; e.style.borderColor = on ? '#0a64aa' : '#cfdbe7';
+  });
+  $('k_next').value = WA_DONE.indexOf(r) !== -1 ? addDays(2) : NO_ANSWER.indexOf(r) !== -1 ? addDays(1) : BAD_NUMBER.indexOf(r) !== -1 || r === 'Not Interested' ? '' : r.indexOf('Not Required') === 0 ? addDays(30) : addDays(3);
+  if (lead !== 'Existing Customer' && lead !== 'Order Received') { // a running customer keeps the status
+    if (r === 'Order Confirmed') lead = 'Order Received';
+    else if (r === 'Not Interested') lead = 'Not Interested';
+    else if (r === 'Interested') lead = lead === 'Hot - Order Expected' ? lead : 'Interested';
+    else if (['Query Sent on WhatsApp', 'Rate Shared', 'Product List Shared', 'Call Back Later'].indexOf(r) !== -1 && (!lead || lead === 'New Lead' || lead === 'Not Interested')) lead = 'Follow-up';
+  }
+  $('k_lead').value = lead || '';
 }
 function saveCall(row) {
   var k = { result: val('k_res'), lead: val('k_lead'), remark: val('k_rem'), next: val('k_next') };
@@ -1541,7 +2180,8 @@ function saveCall(row) {
   busy(true);
   api('crmAddCall', row, k).then(function (c) {
     closeFinal(); busy(false); replaceCust(c);
-    CRM.calls.unshift({ time: c.lastCall, mr: c.mr || USER.mr, id: c.id, name: c.name, mobile: c.mobile, result: k.result, lead: c.lead, remark: k.remark, next: c.next, by: USER.name });
+    var dup = CRM.calls.some(function (x) { return x.id === c.id && x.time === c.lastCall && x.result === k.result && x.remark === k.remark; });
+    if (!dup) CRM.calls.unshift({ time: c.lastCall, mr: c.mr || USER.mr, id: c.id, name: c.name, mobile: c.mobile, result: k.result, lead: c.lead, remark: k.remark, next: c.next, by: USER.name });
     toast('Call saved ✔'); drawCRM();
   }).catch(function (e) { busy(false); toast(e.message, 4500); });
 }
