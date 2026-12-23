@@ -127,7 +127,7 @@
 <div id="loading">Loading…</div>
 
 <script>
-var TOKEN = null, USER = null, LISTS = null, POS = [], VIEW = 'dash', PMOB = {}, PEMAIL = {}, MFRMAIL = {}, BRANDS = {};
+var TOKEN = null, USER = null, LISTS = null, POS = [], VIEW = 'dash', PMOB = {}, PEMAIL = {}, MFRMAIL = {}, MFRMOB = {}, BRANDS = {};
 var F = { month: 'ALL', from: '', to: '', status: 'ALL', mr: 'ALL', q: '' };
 var STATUS_COLORS = {
   'Order Received': ['#e3f0ff', '#163a66'], 'PO Placed to Mfr - Design Pending': ['#ffd500', '#3b3200'], 'PO Placed to Mfr - Design Approved': ['#ff9f40', '#fff'],
@@ -183,7 +183,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 22-12-2026 (v22)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v23)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -215,7 +215,7 @@ function doLogout(silent) {
 /* Fast start: show the last saved data instantly, then refresh it from the sheet in the background */
 var CACHE_KEY = 'cmd_cache_v1', NOTICES = [], NOTICE_SHOWN = false;
 function applyData(init, pos) {
-  USER = init.user; LISTS = init.lists; PMOB = init.partyMobile || {}; PEMAIL = init.partyEmail || {}; MFRMAIL = init.mfrEmail || {}; BRANDS = init.brands || {}; POS = pos; NOTICES = init.notices || []; bellCount();
+  USER = init.user; LISTS = init.lists; PMOB = init.partyMobile || {}; PEMAIL = init.partyEmail || {}; MFRMAIL = init.mfrEmail || {}; MFRMOB = init.mfrMobile || {}; BRANDS = init.brands || {}; POS = pos; NOTICES = init.notices || []; bellCount();
   $('hdr').classList.remove('hide'); $('nav').classList.remove('hide');
   $('who').innerHTML = '<b>' + esc(USER.name) + '</b><br>' + (USER.role === 'ADMIN' ? 'Admin' : USER.role === 'STAFF' ? 'Staff' : 'MR');
   var P = USER.perm, allow = { dash: P.dash, list: P.list, form: P.newpo, menu: true };
@@ -298,10 +298,10 @@ function go(v) {
   if (v === 'none') { $('app').innerHTML = '<div class="card center muted">You do not have access to any section yet. Please contact the Admin.</div>'; return; }
   VIEW = v; window.scrollTo(0, 0); FORM_SNAP = '';
   CUR_STATE = { v: v }; navPush(CUR_STATE);
-  var navV = (v === 'pl' || v === 'plmr' || v === 'crm' || v === 'reports' || v === 'mfrv' || v === 'notices') ? 'menu' : v;
+  var navV = (v === 'pl' || v === 'plmr' || v === 'crm' || v === 'reports' || v === 'mfrv' || v === 'notices' || v === 'delay') ? 'menu' : v;
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navV); });
   if (v === 'dash') renderDash(); else if (v === 'list') renderList(); else if (v === 'pl') renderPL('month');
-  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM(); else if (v === 'reports') renderReports(); else if (v === 'mfrv') renderMfr(); else if (v === 'notices') renderNotices();
+  else if (v === 'plmr') renderPL('mr'); else if (v === 'menu') renderMenu(); else if (v === 'crm') renderCRM(); else if (v === 'reports') renderReports(); else if (v === 'mfrv') renderMfr(); else if (v === 'notices') renderNotices(); else if (v === 'delay') renderDelay();
 }
 
 function months() {
@@ -364,6 +364,8 @@ function renderDash() {
     kpi('Advance Received', money(adv), 'good', '💳') + kpi('Balance Pending', money(sale - adv), 'warn', '⏳') +
     kpi('Pending POs', cnt(pend), 'warn', '🕒') + kpi('Dispatched', cnt(disp), 'good', '🚚') +
     kpi('Parties', cnt(Object.keys(parties).length), '', '🏢') + kpi('Total Qty', cnt(qty), '', '📊') + '</div>';
+  var late = POS.filter(isLate).length;
+  if (late && USER.perm.list) h += '<div class="card" style="background:#ffe3e3;color:#c62828;font-weight:700;cursor:pointer" onclick="DV.mode=\'late\';DV.mfr=\'ALL\';go(\'delay\')">⚠️ ' + late + (late === 1 ? ' PO is' : ' POs are') + ' pending with manufacturers for more than ' + DELAY_DAYS + ' days ›</div>';
   h += '<h2>PO Status</h2><div class="card">';
   LISTS.statuses.forEach(function (s) {
     if (!st[s]) return;
@@ -389,7 +391,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 22-12-2026 (v22)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v23)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -425,7 +427,7 @@ function drawList() {
   $('plist').innerHTML = show.map(function (p) {
     return '<div class="card po" onclick="openPO(' + p.row + ')"><div class="main"><div class="t">' + esc(p.brand) +
       (isLocked(p) ? '<span class="lockic">🔒</span>' : '') + repeatTag(p.brand) + '</div><div class="s">' + esc(p.party || '—') + '</div><div class="s">' +
-      esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + (p.category ? ' • ' + esc(p.category) : '') + '</div>' + badge(p.status) + '</div><div><div class="amt">' + saleShow(p) +
+      esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + (p.category ? ' • ' + esc(p.category) : '') + '</div>' + badge(p.status) + dayTag(p) + '</div><div><div class="amt">' + saleShow(p) +
       '</div><div class="dt">' + dmy(p.date) + '</div><div class="dt">' + cnt(p.qty) + ' × ' + n(p.rate) + '</div></div></div>';
   }).join('') + (L.length > 200 ? '<div class="muted center">Showing first 200. Use search or filters to find more.</div>' : '') +
     (L.length === 0 ? '<div class="muted center" style="margin-top:30px">No PO found</div>' : '');
@@ -457,6 +459,7 @@ function openPO(row) {
     '</div>';
   h += '<div class="card det">' + f('Composition', esc(p.comp)) + f('Remarks', esc(p.remark)) +
     (p.artLink ? f('Artwork', '<a href="' + esc(p.artLink) + '" target="_blank">Open Artwork</a>') : '') + '</div>';
+  h += mfrDatesCard(p);
   // status change
   var opts = LISTS.statuses.filter(function (s) { return admin || s !== 'Order Received' || !isLocked(p); });
   if (USER.perm.status) h += '<div class="card"><label style="margin-top:0">Change Status</label><select id="newst">' +
@@ -773,6 +776,7 @@ function renderMenu() {
     h += item('plmr', '👥', 'MR-wise Profit & Loss', 'Sale, cost and profit for each MR');
     h += item('mfrv', '🏭', 'Bionial Lifesciences', 'POs given, purchase cost, sale, profit and status (any manufacturer)');
   }
+  if (P.list) h += item('delay', '⏱', 'Manufacturer Follow-up', 'Days since PO placed / design approved, POs over 45 days');
   h += item('crm', '📞', 'CRM – Daily Calling', 'Customer list and daily call entries');
   h += item('reports', '📄', 'Reports (PDF)', 'Download sales, profit and calling reports as PDF');
   h += item('notices', '🔔', USER.perm.admin ? 'Notices & Popups' : 'My Notifications', USER.perm.admin ? 'Send a popup message to staff / MRs' : 'Messages from Admin');
@@ -878,6 +882,107 @@ function stopNotice(row) {
     busy(false); NA.notices.forEach(function (o) { if (o.row === row) o.active = false; });
     NOTICES = NOTICES.filter(function (o) { return o.row !== row; }); bellCount(); renderNotices();
   }).catch(function (e) { busy(false); toast(e.message, 4000); });
+}
+
+/* ---------- MANUFACTURER FOLLOW-UP (days since PO placed / design approved) ---------- */
+var DELAY_DAYS = 45, DV = { mode: 'late', mfr: 'ALL' }, DG = [];
+var MFR_ST = ['PO Placed to Mfr - Design Pending', 'PO Placed to Mfr - Design Approved', 'Goods Ready - Dispatch Pending', 'Challan Generated'];
+function daysFrom(d, to) { if (!d) return null; return Math.round((Date.parse((to || today()) + 'T00:00:00Z') - Date.parse(d.slice(0, 10) + 'T00:00:00Z')) / 86400000); }
+function withMfr(p) { return MFR_ST.indexOf(p.status) !== -1; }
+function poAge(p) { return daysFrom(p.placed || p.date); } // PO date is used only when the placed date was never saved
+function isLate(p) { var d = poAge(p); return withMfr(p) && d !== null && d > DELAY_DAYS; }
+function canRemind() { return USER.perm.admin || USER.perm.status || USER.perm.edit; }
+function dayWord(d) { return d === 0 ? 'today' : d === 1 ? '1 day' : d + ' days'; }
+function dayTag(p) {
+  if (!withMfr(p)) return '';
+  var d = poAge(p); if (d === null) return '';
+  var c = d > DELAY_DAYS ? ['#ffe3e3', '#c62828'] : d >= 30 ? ['#fff4e0', '#8a4b00'] : ['#e3f6e5', '#1e6b2d'];
+  return ' <span class="badge" style="background:' + c[0] + ';color:' + c[1] + '">⏱ ' + dayWord(d) + (p.placed ? '' : ' (PO date)') + '</span>' +
+    (p.designOk ? ' <span class="badge" style="background:#eaf4fc;color:#0a64aa">🎨 ' + dayWord(daysFrom(p.designOk)) + '</span>' : '');
+}
+function mfrDatesCard(p) {
+  if (!isLocked(p) || !(withMfr(p) || p.placed || p.designOk || p.challanOn || p.dispOn)) return '';
+  var act = withMfr(p);
+  function f(k, d) {
+    return '<div><div class="k">' + k + '</div><div class="v">' + (d ? dmy(d) + (act ? '<br><b>' + (daysFrom(d) === 0 ? 'Today' : dayWord(daysFrom(d)) + ' ago') + '</b>' : '') : '<span class="muted">Not saved</span>') + '</div></div>';
+  }
+  var h = '<div class="card"><label style="margin-top:0">⏱ Manufacturer Timeline</label>';
+  if (isLate(p)) h += '<div class="sale" style="background:#ffe3e3;color:#c62828;margin-bottom:10px">Delayed: ' + poAge(p) + ' days since the ' + (p.placed ? 'PO was placed' : 'PO date') + ' (limit ' + DELAY_DAYS + ' days)</div>';
+  h += '<div class="det grid2">' + f('PO Placed to Mfr', p.placed) + f('Design Approved', p.designOk) + f('Challan Generated', p.challanOn) + f('Dispatched', p.dispOn) + '</div>';
+  if (act && !p.placed) h += '<div class="muted" style="margin-top:6px">The placed date of this PO was not saved, so days are counted from the PO date (' + dmy(p.date) + ', ' + dayWord(daysFrom(p.date)) + ').</div>';
+  if (p.status === 'Dispatched' && p.placed && p.dispOn) h += '<div class="muted" style="margin-top:6px">Total time from PO placed to dispatch: <b>' + dayWord(daysFrom(p.placed, p.dispOn)) + '</b></div>';
+  var needA = !p.placed, needB = !p.designOk && p.status !== MFR_ST[0];
+  if (act && canRemind() && (needA || needB)) h += '<div class="grid2">' +
+    (needA ? '<div><label>PO placed on</label><input id="d_pl" type="date" max="' + today() + '"></div>' : '') +
+    (needB ? '<div><label>Design approved on</label><input id="d_ok" type="date" max="' + today() + '"></div>' : '') +
+    '</div><div style="height:10px"></div><button class="btn ghost" onclick="saveMfrDates(' + p.row + ')">💾 Save Missing Dates (one time only)</button>';
+  if (act && canRemind()) {
+    if (!p.mfr) h += '<div class="muted" style="margin-top:10px">Manufacturer is not filled in this PO.</div>';
+    else h += '<label style="margin-top:14px">Tell ' + esc(p.mfr) + ' how many days have passed</label>' + remindBtns(p.mfr, [p]);
+  }
+  if (p.reminders) h += '<div class="muted" style="margin-top:8px">Reminders emailed:<br>' + esc(p.reminders).replace(/\n/g, '<br>') + '</div>';
+  return h + '</div>';
+}
+function remindBtns(mfr, list) {
+  DG.push({ mfr: mfr, list: list }); var i = DG.length - 1, em = MFRMAIL[mfr.toUpperCase()];
+  return '<div class="grid2"><button class="btn g" onclick="remindWa(' + i + ')">💬 WhatsApp</button>' +
+    (em ? '<button class="btn o" onclick="remindMail(' + i + ')">📧 Email</button>' : '<div class="muted" style="align-self:center">Email not saved (Lists sheet, column I)</div>') + '</div>';
+}
+function remindText(g) {
+  var one = g.list.length === 1;
+  function dd(d) { return dmy(d) + ' (' + (daysFrom(d) === 0 ? 'today' : dayWord(daysFrom(d)) + ' ago') + ')'; }
+  return 'Dear Team ' + g.mfr + ',\n\n' + (one ? 'The following PO is' : 'The following ' + g.list.length + ' POs are') + ' pending with you:\n\n' +
+    g.list.map(function (p, i) {
+      return (one ? '' : (i + 1) + '. ') + '*' + p.brand + '* (PO-' + (p.sn || p.row) + '), Qty ' + cnt(blankV(p.fqty) ? p.qty : p.fqty) + '\n' +
+        (p.placed ? 'PO placed: ' + dd(p.placed) : 'PO date: ' + dd(p.date)) + (p.designOk ? '\nDesign approved: ' + dd(p.designOk) : '') +
+        '\nStatus: ' + p.status.replace('PO Placed to Mfr - ', '');
+    }).join('\n\n') +
+    '\n\nKindly share the current status and the expected dispatch date' + (one ? '.' : ' of each PO.') + '\n\nRegards,\nCellartgen Lab Pvt. Ltd.';
+}
+function remindWa(i) {
+  var g = DG[i], m = String(MFRMOB[g.mfr.toUpperCase()] || '').split(/[,\/]/)[0].replace(/[^0-9]/g, '').replace(/^0+/, '');
+  if (m.length === 10) m = '91' + m;
+  window.open('https://wa.me/' + m + '?text=' + encodeURIComponent(remindText(g)), '_blank');
+}
+function remindMail(i) {
+  var g = DG[i];
+  if (!confirm('Send a reminder email to ' + g.mfr + ' (' + MFRMAIL[g.mfr.toUpperCase()] + ') for ' + g.list.length + (g.list.length === 1 ? ' PO?' : ' POs?'))) return;
+  busy(true);
+  api('sendMfrReminder', g.list.map(function (p) { return p.row; })).then(function (r) {
+    r.forEach(replacePO); busy(false); toast('Reminder emailed to ' + g.mfr + ' ✔', 4000);
+    if (VIEW === 'detail') openPO(r[0].row); else if (VIEW === 'delay') renderDelay();
+  }).catch(function (e) { busy(false); toast(e.message, 5000); });
+}
+function saveMfrDates(row) {
+  var a = val('d_pl'), b = val('d_ok');
+  if (!a && !b) { toast('Please select a date'); return; }
+  if (!confirm('Once saved, these dates cannot be changed in the app. Continue?')) return;
+  busy(true);
+  api('setMfrDates', row, a, b).then(function (np) { replacePO(np); busy(false); toast('Dates saved ✔'); openPO(row); })
+    .catch(function (e) { busy(false); toast(e.message, 5000); });
+}
+function renderDelay() {
+  $('title').textContent = 'Mfr Follow-up'; DG = [];
+  var all = POS.filter(withMfr), late = all.filter(isLate), names = {};
+  all.forEach(function (p) { if (p.mfr) names[p.mfr.toUpperCase()] = names[p.mfr.toUpperCase()] || p.mfr; });
+  if (DV.mfr !== 'ALL' && !names[DV.mfr]) DV.mfr = 'ALL';
+  var L = (DV.mode === 'late' ? late : all).filter(function (p) { return DV.mfr === 'ALL' || String(p.mfr).toUpperCase() === DV.mfr; });
+  var h = '<div class="kpis">' + kpi('Over ' + DELAY_DAYS + ' Days', cnt(late.length), late.length ? 'warn' : 'good', '⚠️') + kpi('Pending with Mfr', cnt(all.length), 'hero', '🏭') + '</div>' +
+    '<div class="filters"><select onchange="DV.mode=this.value;renderDelay()"><option value="late">Over ' + DELAY_DAYS + ' days</option><option value="all"' + (DV.mode === 'all' ? ' selected' : '') + '>All pending POs</option></select>' +
+    '<select onchange="DV.mfr=this.value;renderDelay()"><option value="ALL">All Manufacturers</option>' + Object.keys(names).sort().map(function (k) { return '<option value="' + esc(k) + '"' + (DV.mfr === k ? ' selected' : '') + '>' + esc(names[k]) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="muted" style="margin-bottom:10px">⏱ days since PO placed &nbsp;•&nbsp; 🎨 days since design approved. "(PO date)" means the placed date was not saved, so days are counted from the PO date.</div>';
+  var g = {}; L.forEach(function (p) { var k = String(p.mfr || '').toUpperCase(); (g[k] = g[k] || []).push(p); });
+  Object.keys(g).sort(function (a, b) { return !a ? 1 : !b ? -1 : g[b].length - g[a].length; }).forEach(function (k) {
+    var l = g[k].sort(function (a, b) { return poAge(b) - poAge(a); });
+    h += '<h2>' + (k ? esc(names[k]) : 'Manufacturer not filled') + ' (' + l.length + ')</h2>';
+    if (k && canRemind()) h += '<div class="card"><label style="margin-top:0">Send ' + (l.length === 1 ? 'this PO' : 'all ' + l.length + ' POs') + ' in one message</label>' + remindBtns(names[k], l) + '</div>';
+    h += l.map(function (p) {
+      return '<div class="card po" onclick="openPO(' + p.row + ')"><div class="main"><div class="t">' + esc(p.brand) + '</div><div class="s">PO-' + esc(p.sn || p.row) + ' • ' + esc(p.party || '—') + '</div>' +
+        badge(p.status) + dayTag(p) + '</div><div><div class="dt">' + dmy(p.placed || p.date) + '</div><div class="dt">Qty ' + cnt(p.qty) + '</div></div></div>';
+    }).join('');
+  });
+  if (!L.length) h += '<div class="card center muted">No POs to show here.</div>';
+  $('app').innerHTML = h;
 }
 
 /* ---------- MANUFACTURER VIEW (Bionial Lifesciences by default) ---------- */
