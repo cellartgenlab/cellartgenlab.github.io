@@ -183,7 +183,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v24)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v25)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -393,7 +393,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v24)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v25)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -1318,7 +1318,7 @@ function buildPdf() {
 }
 
 /* ---------- CRM (MR-wise daily calling) ---------- */
-var CRM = null, CF = { tab: 'today', q: '', lead: 'ALL', mr: 'ALL', days: 30 };
+var CRM = null, CF = { tab: 'today', q: '', lead: 'ALL', mr: 'ALL', cat: 'ALL', days: 30 };
 var NO_ANSWER = ['Not Answered', 'Busy', 'Switched Off', 'Call Back Later'];
 function daysSince(dt) { if (!dt) return null; var a = new Date(dt.slice(0, 10) + 'T00:00:00'), b = new Date(CRM.today + 'T00:00:00'); return Math.round((b - a) / 86400000); }
 function ageTag(c) {
@@ -1335,9 +1335,10 @@ function renderCRM(force) {
   if (CRM) drawCRM(); else $('app').innerHTML = '<div class="card center muted">Loading CRM…</div>';
   if (force || !CRM || !renderCRM._fresh) {
     if (CRM) setSync(true); else busy(true);
+    var t0 = Date.now();
     api('crmGet').then(function (d) {
-      CRM = d; renderCRM._fresh = true; busy(false); setSync(false);
-      store('cmd_crm_v1', JSON.stringify({ token: TOKEN, data: d }));
+      CRM = d; catReapply(t0); renderCRM._fresh = true; busy(false); setSync(false);
+      crmStore();
       if (VIEW === 'crm' && !$('finbox')) drawCRM();
     }).catch(function (e) {
       busy(false); setSync(false);
@@ -1348,31 +1349,94 @@ function renderCRM(force) {
     });
   }
 }
-function crmVisible() {
+function crmOfMr() {
   return CRM.customers.filter(function (c) { return CF.mr === 'ALL' || (CF.mr === '(Not assigned)' ? !c.mr : c.mr === CF.mr); });
 }
+function crmVisible() {
+  if (!CRM.cats || CF.cat === 'ALL') return crmOfMr();
+  return crmOfMr().filter(function (c) { return CF.cat === 'NONE' ? !c.cat : c.cat === CF.cat; });
+}
+/* Party category (Key Customer / Good Party / Regular Party), set by hand with one tap on the card */
+var CAT_COL = { 'Key Customer': ['#b8860b', '⭐'], 'Good Party': ['#1e6b2d', '👍'], 'Regular Party': ['#0a64aa', '🙂'] };
+var CATQ = {}, CATLOG = [], CATT = null, CATBUSY = false; // waiting to be sent | everything tapped since the app opened | timer
+function catBar() {
+  if (!CRM.cats) return '';
+  var L = crmOfMr(), g = {}; L.forEach(function (c) { g[c.cat || 'NONE'] = (g[c.cat || 'NONE'] || 0) + 1; });
+  return [['ALL', 'All', L.length]].concat(CRM.cats.map(function (k) { return [k, (CAT_COL[k] || ['', ''])[1] + ' ' + k, g[k] || 0]; }), [['NONE', 'Not Marked', g.NONE || 0]]).map(function (o) {
+    var on = CF.cat === o[0];
+    return '<span onclick="CF.cat=\'' + o[0] + '\';drawCRM()" style="cursor:pointer;white-space:nowrap;padding:8px 12px;border-radius:18px;font-size:13px;font-weight:700;border:1px solid ' + (on ? '#0a64aa' : '#cfdbe7') + ';background:' + (on ? '#0a64aa' : '#fff') + ';color:' + (on ? '#fff' : '#1b3a5a') + '">' + esc(o[1]) + ' (' + cnt(o[2]) + ')</span>';
+  }).join('');
+}
+function catChips(c) {
+  if (!CRM.cats) return '';
+  return CRM.cats.map(function (k, i) {
+    var on = c.cat === k, m = CAT_COL[k] || ['#0a64aa', ''];
+    return '<span onclick="tapCat(' + c.row + ',' + i + ')" style="cursor:pointer;flex:1;text-align:center;white-space:nowrap;padding:8px 4px;border-radius:10px;font-size:12px;font-weight:700;border:1px solid ' + (on ? m[0] : '#cfdbe7') + ';background:' + (on ? m[0] : '#fff') + ';color:' + (on ? '#fff' : '#5b6b7c') + '">' + m[1] + ' ' + esc(k) + '</span>';
+  }).join('');
+}
+function catShow(c) { document.querySelectorAll('[data-cat="' + c.row + '"]').forEach(function (e) { e.innerHTML = catChips(c); }); if ($('catbar')) $('catbar').innerHTML = catBar(); }
+function tapCat(row, i) {
+  var c = findCust(row); if (!c) return;
+  var k = c.cat === CRM.cats[i] ? '' : CRM.cats[i];
+  CATQ[row] = { row: row, id: c.id, cat: k, old: CATQ[row] ? CATQ[row].old : (c.cat || '') };
+  CATLOG.push({ t: Infinity, row: row, id: c.id, cat: k });
+  c.cat = k; catShow(c);
+  clearTimeout(CATT); CATT = setTimeout(catFlush, 1200);
+}
+function catFlush() {
+  clearTimeout(CATT);
+  var items = Object.keys(CATQ).map(function (r) { return CATQ[r]; }); if (!items.length) return;
+  if (CATBUSY) { CATT = setTimeout(catFlush, 800); return; } // one save at a time, so the last tap always wins
+  CATQ = {}; CATBUSY = true; setSync(true);
+  function undo(rows, msg) {
+    items.forEach(function (it) {
+      if (rows && rows.indexOf(it.row) === -1) return;
+      CATLOG = CATLOG.filter(function (l) { return l.row !== it.row || l.cat !== it.cat || l.t !== Infinity; });
+      if (CATQ[it.row]) { CATQ[it.row].old = it.old; return; }
+      var c = findCust(it.row); if (c && c.id === it.id) { c.cat = it.old; catShow(c); }
+    });
+    toast('Party category not saved: ' + msg, 5000);
+  }
+  api('crmSetCats', items.map(function (it) { return { row: it.row, id: it.id, cat: it.cat }; })).then(function (r) {
+    CATBUSY = false; setSync(false);
+    var now = Date.now();
+    CATLOG.forEach(function (l) { if (l.t === Infinity && !CATQ[l.row] && r.saved.indexOf(l.row) !== -1) l.t = now; });
+    if (r.errors.length) undo(r.errors.map(function (e) { return e.row; }), r.errors[0].message);
+    crmStore();
+  }).catch(function (e) { CATBUSY = false; setSync(false); undo(null, e.message); });
+}
+// A list requested before a tap was saved still has the old category, so put the tapped one back
+function catReapply(t0) {
+  var m = {}; CATLOG.forEach(function (l) { if (l.t >= t0) m[l.row] = l; });
+  CRM.customers.forEach(function (c) { if (m[c.row] && m[c.row].id === c.id) c.cat = m[c.row].cat; });
+}
+function crmStore() { store('cmd_crm_v1', JSON.stringify({ token: TOKEN, data: CRM })); }
+document.addEventListener('visibilitychange', function () { if (document.hidden) catFlush(); });
 function leadBadge(l) {
   var col = { 'New Lead': ['#e8f1fb', '#0a64aa'], 'Interested': ['#fff4e0', '#8a4b00'], 'Follow-up': ['#f1eafd', '#5b2ca0'], 'Hot - Order Expected': ['#ffe3e3', '#c62828'],
     'Order Received': ['#e3f6e5', '#1e6b2d'], 'Existing Customer': ['#e6f7f6', '#0b6b63'], 'Not Interested': ['#eceff1', '#546e7a'] }[l] || ['#eee', '#333'];
   return l ? '<span class="badge" style="background:' + col[0] + ';color:' + col[1] + '">' + esc(l) + '</span>' : '';
 }
+function more(L) { return L.length > 200 ? '<div class="muted center">Showing first 200 of ' + cnt(L.length) + '</div>' : ''; }
 function drawCRM() {
   var T = CRM.today, h = '';
   var vis = crmVisible();
+  var rec = vis.filter(isRecall), neg = vis.filter(isNeglected);
   var visIds = {}; vis.forEach(function (c) { visIds[c.id] = 1; });
   var callsToday = CRM.calls.filter(function (k) { return k.time.slice(0, 10) === T && visIds[k.id]; });
   var due = vis.filter(function (c) { return c.next && c.next <= T && c.lead !== 'Not Interested'; });
   h += '<div class="kpis">' + kpi('Customers', cnt(vis.length), 'hero', '👥') + kpi('Calls Today', cnt(callsToday.length), 'good', '📞') +
     kpi('Follow-ups Due', cnt(due.length), due.length ? 'warn' : '', '⏰') +
     kpi('Connected Today', cnt(callsToday.filter(function (k) { return k.result === 'Connected'; }).length), '', '✅') +
-    kpi('Recall Pending', cnt(vis.filter(isRecall).length), vis.filter(isRecall).length ? 'warn' : '', '🔁') +
-    kpi('Not Called ' + CF.days + '+ Days', cnt(vis.filter(isNeglected).length), vis.filter(isNeglected).length ? 'warn' : '', '⚠️') + '</div>';
+    kpi('Recall Pending', cnt(rec.length), rec.length ? 'warn' : '', '🔁') +
+    kpi('Not Called ' + CF.days + '+ Days', cnt(neg.length), neg.length ? 'warn' : '', '⚠️') + '</div>';
   if (CRM.all) {
     var mrs = CRM.mrs.slice(); mrs.push('(Not assigned)');
     h += '<div class="filters"><select onchange="CF.mr=this.value;drawCRM()"><option value="ALL">All MRs</option>' +
       mrs.map(function (m) { return '<option' + (CF.mr === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>' +
       '<button class="btn ghost" style="width:auto" onclick="renderCRM(true)">↻</button></div>';
   } else h += '<div class="filters"><div class="muted" style="flex:1">My customers – ' + esc(CRM.myMr) + '</div><button class="btn ghost" style="width:auto" onclick="renderCRM(true)">↻</button></div>';
+  if (CRM.cats) h += '<div id="catbar" style="display:flex;gap:8px;flex-wrap:wrap;padding:2px 0 10px">' + catBar() + '</div>';
   var tabs = [['today', '⏰ Today'], ['pending', '⚠️ Pending'], ['cust', '👥 All'], ['calls', '📞 Calls']];
   h += '<div style="display:flex;gap:8px;margin:4px 0 12px">' + tabs.map(function (t) {
     return '<button class="btn ' + (CF.tab === t[0] ? '' : 'ghost') + '" style="flex:1;padding:10px 6px;font-size:14px" onclick="CF.tab=\'' + t[0] + '\';drawCRM()">' + t[1] + '</button>';
@@ -1387,10 +1451,10 @@ function drawCRM() {
     }
     h += '<h2>Follow-ups Due (' + due.length + ')</h2>';
     due.sort(function (a, b) { return a.next < b.next ? -1 : 1; });
-    h += due.length ? due.map(custCard).join('') : '<div class="card center muted">No follow-ups due. 👍 Go to Customers to call someone.</div>';
+    h += due.length ? due.slice(0, 200).map(custCard).join('') + more(due) : '<div class="card center muted">No follow-ups due. 👍 Go to Customers to call someone.</div>';
   } else if (CF.tab === 'pending') {
-    var rc = vis.filter(isRecall).sort(function (a, b) { return a.lastCall < b.lastCall ? -1 : 1; });
-    var ng = vis.filter(isNeglected).sort(function (a, b) { return (a.lastCall || '') < (b.lastCall || '') ? -1 : 1; });
+    var rc = rec.sort(function (a, b) { return a.lastCall < b.lastCall ? -1 : 1; });
+    var ng = neg.sort(function (a, b) { return (a.lastCall || '') < (b.lastCall || '') ? -1 : 1; });
     if (CRM.all) {
       var bm = {};
       vis.forEach(function (c) { var m = c.mr || '(Not assigned)'; if (!bm[m]) bm[m] = [0, 0, 0]; bm[m][0]++; if (isRecall(c)) bm[m][1]++; if (isNeglected(c)) bm[m][2]++; });
@@ -1398,11 +1462,11 @@ function drawCRM() {
         Object.keys(bm).sort().map(function (m) { return '<tr onclick="CF.mr=\'' + esc(m) + '\';drawCRM()"><td>' + esc(m) + '</td><td>' + bm[m][0] + '</td><td style="color:' + (bm[m][1] ? '#d96600' : '#1e6b2d') + '">' + bm[m][1] + '</td><td style="color:' + (bm[m][2] ? '#c62828' : '#1e6b2d') + ';font-weight:700">' + bm[m][2] + '</td></tr>'; }).join('') + '</table></div>';
     }
     h += '<h2>🔁 Recall Pending (' + rc.length + ')</h2><div class="muted" style="margin-bottom:8px">Last call was Not Answered / Busy / Switched Off / Call Back Later and nobody called again.</div>' +
-      (rc.length ? rc.map(custCard).join('') : '<div class="card center muted">No recall pending 👍</div>');
+      (rc.length ? rc.slice(0, 200).map(custCard).join('') + more(rc) : '<div class="card center muted">No recall pending 👍</div>');
     h += '<h2>⚠️ Not Called for Long</h2><div class="filters"><span class="muted">Not called for</span><select onchange="CF.days=Number(this.value);drawCRM()">' +
       [7, 15, 30, 60, 90].map(function (d) { return '<option value="' + d + '"' + (CF.days === d ? ' selected' : '') + '>' + d + '+ days</option>'; }).join('') + '</select></div>' +
       '<div class="muted" style="margin-bottom:8px">' + ng.length + ' customers (never called or last call ' + CF.days + '+ days ago). "Not Interested" customers are not shown.</div>' +
-      (ng.length ? ng.slice(0, 200).map(custCard).join('') : '<div class="card center muted">All customers called recently 👍</div>');
+      (ng.length ? ng.slice(0, 200).map(custCard).join('') + more(ng) : '<div class="card center muted">All customers called recently 👍</div>');
   } else if (CF.tab === 'cust') {
     h += '<div class="filters"><input placeholder="🔍 Search name, mobile, city" value="' + esc(CF.q) + '" oninput="CF.q=this.value;drawCustList()" style="flex:2">' +
       '<select onchange="CF.lead=this.value;drawCustList()"><option value="ALL">All Status</option>' + CRM.leads.map(function (l) { return '<option' + (CF.lead === l ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select></div>' +
@@ -1438,6 +1502,7 @@ function custCard(c) {
     '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b style="color:#1b3a5a">' + esc(c.name) + '</b>' +
     '<div class="muted">' + esc(c.id) + (c.contact ? ' • ' + esc(c.contact) : '') + (c.city ? ' • ' + esc(c.city) : '') + (CRM.all ? ' • ' + (c.mr ? esc(c.mr) : '<span style="color:#d96600">No MR</span>') : '') + '</div></div>' + leadBadge(c.lead) + '</div>' +
     '<div style="margin-top:6px">' + ageTag(c) + '</div>' +
+    (CRM.cats ? '<div data-cat="' + c.row + '" style="display:flex;gap:6px;margin-top:8px">' + catChips(c) + '</div>' : '') +
     (c.next ? '<div style="margin-top:6px;' + (over ? 'color:#c62828;font-weight:700' : '') + '">⏰ Next follow-up: ' + dmy(c.next) + (over ? ' (overdue)' : '') + '</div>' : '') +
     (c.lastCall ? '<div class="muted" style="margin-top:4px">Last call: ' + dmy(c.lastCall.slice(0, 10)) + ' – ' + esc(c.lastResult) + (c.lastRemark ? ' – ' + esc(c.lastRemark) : '') + '</div>' : '') +
     '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
@@ -1481,6 +1546,7 @@ function saveCall(row) {
   }).catch(function (e) { busy(false); toast(e.message, 4500); });
 }
 function custForm(row) {
+  catFlush();
   var c = row ? findCust(row) : { lead: 'New Lead', type: 'New Lead', mr: CRM.all ? '' : CRM.myMr };
   function v(k) { return esc(c[k] || ''); }
   crmPopup('<div style="font-size:17px;font-weight:700;color:#1b3a5a">' + (row ? '✏️ Edit Customer' : '＋ New Customer') + '</div>' +
@@ -1490,6 +1556,7 @@ function custForm(row) {
     '<label>Email</label><input id="c_email" type="email" value="' + v('email') + '">' +
     '<div class="grid2"><div><label>City</label><input id="c_city" value="' + v('city') + '"></div><div><label>State</label><input id="c_state" value="' + v('state') + '"></div></div>' +
     '<label>Customer Type</label>' + sel('c_type', CRM.types, c.type, true) +
+    (CRM.cats ? '<label>Party Category</label>' + sel('c_pcat', CRM.cats, c.cat || '', true) : '') +
     '<label>Lead Status</label>' + sel('c_lead', CRM.leads, c.lead, true) +
     (CRM.all ? '<label>Assigned MR</label>' + sel('c_mr', CRM.mrs, c.mr, true) : '') +
     (row ? '' : '<label>First Follow-up Date</label><input id="c_next" type="date" value="' + today() + '">') +
@@ -1499,6 +1566,7 @@ function custForm(row) {
 function saveCust(row) {
   var c = { row: row, name: val('c_name'), contact: val('c_contact'), mobile: val('c_mobile'), email: val('c_email'), city: val('c_city'), state: val('c_state'),
     type: val('c_type'), lead: val('c_lead'), mr: val('c_mr'), next: val('c_next') };
+  if ($('c_pcat')) { c.cat = val('c_pcat'); delete CATQ[row]; CATLOG = CATLOG.filter(function (l) { return l.row !== row; }); }
   if (!c.name) { toast('Please enter the customer name'); return; }
   if (!row && String(c.mobile).replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
   busy(true);
@@ -1506,10 +1574,11 @@ function saveCust(row) {
     .catch(function (e) { busy(false); toast(e.message, 4500); });
 }
 function replaceCust(nc) {
+  if (CATQ[nc.row]) nc.cat = CATQ[nc.row].cat;
   var done = false;
   for (var i = 0; i < CRM.customers.length; i++) if (CRM.customers[i].row === nc.row) { CRM.customers[i] = nc; done = true; break; }
   if (!done) CRM.customers.push(nc);
-  setTimeout(function () { store('cmd_crm_v1', JSON.stringify({ token: TOKEN, data: CRM })); }, 0);
+  setTimeout(crmStore, 0);
 }
 
 function renderPL(mode) {
