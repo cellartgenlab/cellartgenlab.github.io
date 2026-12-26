@@ -184,7 +184,7 @@ function showLogin(msg) {
     '<button class="btn g" onclick="verifyCode()">Login</button><div style="height:8px"></div>' +
     '<button class="btn ghost" onclick="showLogin()">Change Email / Resend Code</button></div>' +
     '<div class="muted" id="lmsg" style="margin-top:10px;color:#d64545">' + esc(msg || '') + '</div>' +
-    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 23-12-2026 (v28)</span></div></div></div>';
+    '<div class="foot">© Cellartgen Lab Private Limited<br><span style="font-size:11px;opacity:.7">App version 26-12-2026 (v31)</span></div></div></div>';
   $('em').addEventListener('keyup', function (e) { if (e.key === 'Enter') sendCode(); });
   $('otp').addEventListener('keyup', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('otp').addEventListener('input', function () { if (this.value.trim().length === 6) verifyCode(); });
@@ -396,7 +396,7 @@ function renderDash() {
     });
     h += '</table></div>';
   }
-  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 23-12-2026 (v28)</div>';
+  h += '<div class="muted center" style="margin:18px 0 6px;font-size:11px">App version 26-12-2026 (v31)</div>';
   $('app').innerHTML = h;
 }
 function kpi(l, v, cls, ic) { return '<div class="kpi ' + (cls || '') + '">' + (ic ? '<div class="ic">' + ic + '</div>' : '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; }
@@ -433,7 +433,7 @@ function drawList() {
     return '<div class="card po" onclick="openPO(' + p.row + ')"><div class="main"><div class="t">' + esc(p.brand) +
       (isLocked(p) ? '<span class="lockic">🔒</span>' : '') + repeatTag(p.brand) + '</div><div class="s">' + esc(p.party || '—') + '</div><div class="s">' +
       esc(p.mfr || '—') + (p.mr ? ' • ' + esc(p.mr) : '') + (p.category ? ' • ' + esc(p.category) : '') + '</div>' + badge(p.status) + dayTag(p) + '</div><div><div class="amt">' + saleShow(p) +
-      '</div><div class="dt">' + dmy(p.date) + '</div><div class="dt">' + cnt(p.qty) + ' × ' + n(p.rate) + '</div></div></div>';
+      '</div><div class="dt">' + (p.date ? dmy(p.date) : '<span style="color:#d96600">No date</span>') + '</div><div class="dt">' + cnt(p.qty) + ' × ' + n(p.rate) + '</div></div></div>';
   }).join('') + (L.length > 200 ? '<div class="muted center">Showing first 200. Use search or filters to find more.</div>' : '') +
     (L.length === 0 ? '<div class="muted center" style="margin-top:30px">No PO found</div>' : '');
 }
@@ -451,7 +451,7 @@ function openPO(row) {
     '</div>' + badge(p.status) + repeatTag(p.brand) + (isLocked(p) ? ' <span class="muted">🔒 Locked</span>' : '') + '</div><div class="amt" style="font-size:18px;font-weight:700">' + saleShow(p) + '</div></div></div>' +
     (inactive(p) ? '<div class="sale" style="background:#fff4e0;color:#8a4b00">This PO is ' + esc(p.status) + ', so its value (' + money(gross(p)) + ') is <b>not counted</b> in Sale Value, Balance and Profit.</div>' : '');
   h += '<div class="card det grid2">' +
-    f('S.N', esc(p.sn)) + f('Date', dmy(p.date)) + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
+    f('S.N', esc(p.sn)) + f('Date', p.date ? dmy(p.date) : '<span style="color:#d96600">Not added' + (isLocked(p) ? '' : ' (add it with Edit PO)') + '</span>') + f('Party', esc(p.party)) + f('MR', esc(p.mr)) +
     f('Party Mobile', p.mobile ? mobLinks(p.mobile) : '') + f('Entry By', esc(p.entryBy)) +
     f('Party Email', esc(p.email)) + (p.statusMails ? f('Status Emails', esc(p.statusMails).replace(/\n/g, '<br>')) : '') + f('Client Email', p.clientMail ? '✅ Sent ' + esc(p.clientMail.split(' → ')[0]) : (p.email ? 'Not sent' : '')) +
     f('Category', p.category ? esc(p.category) : '<span style="color:#d96600">Not selected</span>') + f('Manufacturer', esc(p.mfr)) + f('Packing', esc(p.packing)) + f('Carton / Label', esc(p.carton)) + f('Foil', esc(p.foil)) + f('MRP', p.mrp === '' ? '' : n(p.mrp)) +
@@ -724,7 +724,7 @@ function openForm(row) {
   var admin = USER.perm.profit;
   function v(k) { return p[k] === undefined || p[k] === null ? '' : esc(p[k]); }
   var h = '<div class="card">' +
-    '<label>Date</label><input id="f_date" type="date" value="' + v('date') + '">' +
+    '<label>Date *</label><input id="f_date" type="date" value="' + v('date') + '">' +
     '<label>MR Name</label>' + (USER.role !== 'MR' ? sel('f_mr', LISTS.mr, p.mr, true) : '<input id="f_mr" value="' + esc(USER.mr) + '" disabled>') +
     '<label>Brand Name *</label><input id="f_brand" list="dl_brand" value="' + v('brand') + '" placeholder="Type to search existing brands or enter a new one" oninput="brandCheck(' + (row ? 1 : 0) + ')" autocomplete="off">' +
     '<div id="brandinfo"></div>' +
@@ -803,6 +803,7 @@ function savePO(row) {
     adv: val('f_adv'), cyl: val('f_cyl'), inv: val('f_inv'), pur: val('f_pur'), pcyl: val('f_pcyl'), pinv: val('f_pinv'),
     artLink: val('f_art'), remark: val('f_remark'), mobile: val('f_mobile'), category: val('f_cat'), email: val('f_email'), carton: val('f_carton')
   };
+  if (!po.date) { toast('Please enter the PO date'); $('f_date').focus(); return; }
   if (!row && !po.mobile) { toast('Party mobile number is required'); return; }
   if (po.mobile && po.mobile.replace(/[^0-9]/g, '').length < 10) { toast('Please enter a valid 10-digit mobile number'); return; }
   if (!po.brand) { toast('Please enter the brand name'); return; }
@@ -817,6 +818,7 @@ function savePO(row) {
     if (!row) { var bk = np.brand.toUpperCase(), ob = BRANDS[bk]; BRANDS[bk] = { brand: np.brand, date: np.date, party: np.party, mobile: np.mobile, mr: np.mr, mfr: np.mfr, comp: np.comp, foil: np.foil, packing: np.packing, mrp: np.mrp, qty: np.qty, rate: np.rate, cyl: np.cyl, inv: np.inv, category: np.category, carton: np.carton, count: (ob ? ob.count : 0) + 1 }; }
     replacePO(np);
     var mn = np.mailNote ? ' • ' + np.mailNote : '';
+    if (np.dateNote) alert(np.dateNote);
     if (!USER.perm.list) { toast('PO saved ✔ (' + np.brand + ')' + mn, 4500); openForm(); return; } toast('PO saved ✔' + mn, 4500); openPO(np.row);
   })
     .catch(function (e) { busy(false); toast(e.message, 5000); });
@@ -1735,11 +1737,13 @@ function advPopup(no) {
 function advGo(no) {
   var d = getDoc('PO', no), amt = val('a_amt');
   if (!n(amt)) { toast('Please enter the amount received'); return; }
+  if (!val('a_date')) { toast('Please enter the date on which the advance was received'); $('a_date').focus(); return; }
   busy(true);
   api('quoteAdvance', no, { amount: amt, date: val('a_date'), mfr: d.items.map(function (x, i) { return val('a_mfr' + i); }) }).then(function (r) {
     busy(false); closeFinal(); putDoc(DOCS.quotes, r.quote); r.pos.forEach(replacePO);
     if (!LISTS.party.some(function (x) { return x.toUpperCase() === d.party.toUpperCase(); })) LISTS.party.push(d.party);
     toast('Order made ✔ ' + r.quote.orders, 4500);
+    r.pos.forEach(function (x) { if (x.dateNote) alert(x.dateNote); });
     if (USER.perm.list && r.pos.length === 1) openPO(r.pos[0].row); else if (VIEW === 'docs') docCards();
   }).catch(docErr);
 }
@@ -1872,8 +1876,10 @@ function poPdf(d) {
   doc.setDrawColor.apply(doc, K.line); doc.setLineWidth(0.3); doc.roundedRect(M, y0 + wh + 2, lw, bh, 1.5, 1.5, 'S'); K.block(bl, M + 5, y0 + wh + 7.5, lw - 10);
   K.y = Math.max(ry, y0 + wh + 2 + bh) + 6;
   var T = [['TERMS', true, 7, K.main]].concat(docTerms('PO TERMS').map(function (x, i) { return [(i + 1) + '. ' + x, false, 8]; }), d.note ? [['Note: ' + d.note, true, 8]] : []);
-  K.room(Math.max(K.height(T, IW - 75), 22) + 2);
+  var th = Math.max(K.height(T, IW - 75), 22) + 2, note = docTerms('PO IMPORTANT NOTE').join(' '), N = [['IMPORTANT NOTE', true, 7, [138, 75, 0]], [note, true, 9.5, [92, 67, 0]]], nh = note ? K.height(N, IW - 12) + 6 : 0;
+  K.room(th + (nh ? nh + 3 : 0));
   K.block(T, M, K.y + 3, IW - 75); K.sign(d.office.name);
+  if (nh) { K.y += th + 3; K.fill([255, 244, 214], M, K.y, IW, nh); K.fill([224, 161, 0], M, K.y, 1.2, nh); K.block(N, M + 6, K.y + 5, IW - 12); }
   return K.done('Purchase Order ' + d.no, d.office);
 }
 
